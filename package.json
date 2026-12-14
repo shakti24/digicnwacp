@@ -1,0 +1,17 @@
+{
+  "name": "digicn-wacp",
+  "version": "1.6.1",
+  "description": "DigiCN WACP - WhatsApp control panel: Server (OpenWA), Webhook and Dashboard",
+  "main": "app.js",
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node app.js",
+    "test": "node --test tests/phone.test.js tests/chats.test.js && node tests/e2e.js"
+  },
+  "optionalDependencies": {
+    "qrcode": "^1.5.4"
+  }
+}
