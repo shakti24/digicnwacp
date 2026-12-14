@@ -248,7 +248,7 @@ module.exports = function create(ctx) {
     } catch { /* nothing listening - good */ }
 
     fs.mkdirSync(c.workdir, { recursive: true });
-    const args = [...c.cmdArgs, '--config', CONFIG_FILE, '--use-chrome'];
+    const args = [...c.cmdArgs, '--config', CONFIG_FILE, '--use-chromium'];
     const env = childEnv(c);
 
     stoppingByUser = false;
