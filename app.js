@@ -31,13 +31,21 @@ const migrated = platform.load().moved;
 const APP_NAME = 'DigiCN WACP';
 const PANEL_HOST = config.get('PANEL_HOST');
 const PANEL_PORT = config.num('PANEL_PORT');
+
+// Render assigns the public HTTP port through process.env.PORT.
+// Locally, retain the host and port configured in config.json.
+const RENDER_PORT = Number(process.env.PORT);
+const ON_RENDER = Number.isInteger(RENDER_PORT) && RENDER_PORT > 0;
+const LISTEN_HOST = ON_RENDER ? '0.0.0.0' : PANEL_HOST;
+const LISTEN_PORT = ON_RENDER ? RENDER_PORT : PANEL_PORT;
+
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const pending = { server: false, dashboard: false };
 const bootedAt = new Date().toISOString();
 
-if (!config.isLoopback(PANEL_HOST) && !config.get('PANEL_PASSWORD')) {
+if (!config.isLoopback(LISTEN_HOST) && !config.get('PANEL_PASSWORD')) {
   console.error(
-    `\n${APP_NAME}: refusing to listen on ${PANEL_HOST} without a password.\n` +
+    `\n${APP_NAME}: refusing to listen on ${LISTEN_HOST} without a password.\n` +
     'Set PANEL_PASSWORD in .env (the Dashboard can start/stop the Server and send WhatsApp messages),\n' +
     'or set "host": "127.0.0.1" under "dashboard" in config.json for this-computer-only access.\n'
   );
@@ -88,8 +96,11 @@ const actor = (req) => req.socket.remoteAddress || 'unknown';
 
 /** the full shareable link for a number's client view, built from how this request itself reached us */
 function clientUrl(req, numberId, key) {
-  const host = req.headers.host || `localhost:${PANEL_PORT}`;
-  return `http://${host}/client?number=${encodeURIComponent(numberId)}&key=${encodeURIComponent(key)}`;
+  const host = req.headers.host || `localhost:${LISTEN_PORT}`;
+  // Render terminates HTTPS at its proxy and forwards the original protocol.
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const protocol = forwardedProto === 'https' ? 'https' : 'http';
+  return `${protocol}://${host}/client?number=${encodeURIComponent(numberId)}&key=${encodeURIComponent(key)}`;
 }
 
 /** auth for the client view's own API surface (/clientapi/...): a per-number key, never the admin password */
@@ -112,7 +123,7 @@ function fullState(n) {
     server: n.manager.snapshot(),
     queue: n.sender.queueStatus(),
     webhook: n.webhook.status(),
-    dashboard: { host: PANEL_HOST, port: PANEL_PORT, auth: !!config.get('PANEL_PASSWORD'), startedAt: bootedAt },
+    dashboard: { host: LISTEN_HOST, port: LISTEN_PORT, auth: !!config.get('PANEL_PASSWORD'), startedAt: bootedAt },
     setup: n.setupStatus(),
     number: phone.options(),
     logs: { retentionDays: config.num('LOG_RETENTION_DAYS') },
@@ -650,8 +661,8 @@ function pruneAll() {
   try { syslog.prune(); for (const n of platform.all()) { n.activity.prune(); n.webhook.prune(); n.chats.prune(); n.media.prune(n.chats.mediaFiles()); } } catch (e) { console.error('Log clean-up failed: ' + e.message); }
 }
 
-server.listen(PANEL_PORT, PANEL_HOST, async () => {
-  const shown = `http://${['0.0.0.0', '::'].includes(PANEL_HOST) ? 'localhost' : PANEL_HOST}:${PANEL_PORT}`;
+server.listen(LISTEN_PORT, LISTEN_HOST, async () => {
+  const shown = `http://${['0.0.0.0', '::'].includes(LISTEN_HOST) ? 'localhost' : LISTEN_HOST}:${LISTEN_PORT}`;
   const line = (a, b) => console.log(`  ${a.padEnd(10)} ${b}`);
   console.log(`\n${APP_NAME}`);
   line('Dashboard', shown);
@@ -672,7 +683,7 @@ server.listen(PANEL_PORT, PANEL_HOST, async () => {
   setInterval(pruneAll, 3600 * 1000).unref();
   const main = platform.get('main');
   platform.all().forEach((n) => n.manager.init());
-  main.activity.add('panel_start', `${APP_NAME} Dashboard started on ${PANEL_HOST}:${PANEL_PORT}`);
+  main.activity.add('panel_start', `${APP_NAME} Dashboard started on ${LISTEN_HOST}:${LISTEN_PORT}`);
   if (createdFiles.length || generatedSecrets.length) {
     main.activity.add('settings_changed', `First run: created ${createdFiles.join(', ') || 'nothing'}; generated keys: ${generatedSecrets.join(', ') || 'none'}`, { by: 'setup' });
   }
@@ -692,7 +703,7 @@ server.listen(PANEL_PORT, PANEL_HOST, async () => {
 
 server.on('error', (err) => {
   console.error(err.code === 'EADDRINUSE'
-    ? `\nPort ${PANEL_PORT} is already in use (is DigiCN WACP already running?). Change "dashboard.port" in config.json or close the other program.`
+    ? `\nPort ${LISTEN_PORT} is already in use (is DigiCN WACP already running?). Check the configured dashboard port or close the other program.`
     : err.message);
   process.exit(1);
 });
