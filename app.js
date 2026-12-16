@@ -24,16 +24,25 @@ console.log('OS:', os.type());
 console.log('Release:', os.release());
 console.log('Platform:', process.platform);
 
+const { spawnSync } = require('child_process');
+
 const chromePath =
   '/home/u152030/domains/dgbp.online/.cache/puppeteer/chromium/linux-1774387/chrome-linux/chrome';
 
-const result = spawn('ldd', [chromePath], {
-  encoding: 'utf8'
-});
+const result = spawnSync(
+  '/usr/bin/ldd',
+  [chromePath],
+  {
+    encoding: 'utf8',
+    timeout: 15000
+  }
+);
 
-console.log('CHROME DEPENDENCIES:');
-console.log(result.stdout || result.stderr);
-console.log('ERROR:', result.error?.message);
+console.log('LDD STATUS:', result.status);
+console.log('LDD SIGNAL:', result.signal);
+console.log('LDD ERROR:', result.error?.message || 'None');
+console.log('LDD STDOUT:', String(result.stdout || 'EMPTY'));
+console.log('LDD STDERR:', String(result.stderr || 'EMPTY'));
 console.log("=================================================");
 
 
