@@ -20,16 +20,18 @@ const os = require('os');
 const { spawn } = require('child_process');
 
 
+const { spawnSync } = require('child_process');
+
 // Actual domain directory
 const domainDir = '/home/u152030782/domains/dgbp.online';
 
+// 1. Chromium libraries (same directory as app.js)
+const chromeLibDir = path.join(__dirname, 'chrome-libs');
 
-
-// 1. Enable local Chromium libraries
-const chromeLibDir = path.join(domainDir, 'chrome-libs');
-
+console.log('[Chrome] App directory:', __dirname);
 console.log('[Chrome] Library directory:', chromeLibDir);
 
+// Check library files
 for (const file of [
   'libatk-bridge-2.0.so.0',
   'libatspi.so.0'
@@ -37,30 +39,35 @@ for (const file of [
   const fullPath = path.join(chromeLibDir, file);
 
   console.log(
-    file,
+    `[Chrome] ${file}:`,
     fs.existsSync(fullPath) ? 'EXISTS' : 'MISSING'
   );
 }
 
+// Set library path before launching Chromium
 if (fs.existsSync(chromeLibDir)) {
   process.env.LD_LIBRARY_PATH = [
     chromeLibDir,
     process.env.LD_LIBRARY_PATH || ''
   ].filter(Boolean).join(':');
 
-  console.log('[Chrome] Libraries enabled');
+  console.log('[Chrome] Local libraries enabled');
+} else {
+  console.log('[Chrome] Library directory does not exist');
 }
 
 // 2. Read browser configuration
 const browserChoicePath = path.join(
   domainDir,
   '.cache',
-  'puppeteer',
+  'open-wa',
   'browser-choice.json'
 );
 
 if (!fs.existsSync(browserChoicePath)) {
-  throw new Error('Browser config missing: ' + browserChoicePath);
+  throw new Error(
+    '[Chrome] Browser config missing: ' + browserChoicePath
+  );
 }
 
 const browserChoice = JSON.parse(
@@ -69,27 +76,28 @@ const browserChoice = JSON.parse(
 
 console.log('[Chrome] Executable:', browserChoice.executablePath);
 
-//3. Lib found 
-const { spawnSync } = require('child_process');
-
-process.env.LD_LIBRARY_PATH = [
-  chromeLibDir,
-  process.env.LD_LIBRARY_PATH || ''
-].filter(Boolean).join(':');
-
+// 3. Check Chromium dependencies
 const result = spawnSync('ldd', [browserChoice.executablePath], {
   encoding: 'utf8',
+  timeout: 15000,
   env: process.env
 });
 
 console.log('[Chrome] Dependency check:');
-console.log(result.stdout);
 
-if (result.stdout.includes('not found')) {
-  console.log('[Chrome] Some libraries are still missing.');
+if (result.error) {
+  console.log('[Chrome] ldd error:', result.error.message);
 } else {
-  console.log('[Chrome] All dependencies appear resolved.');
+  console.log(result.stdout);
+
+  if (result.stdout && result.stdout.includes('not found')) {
+    console.log('[Chrome] Some libraries are still missing.');
+  } else if (result.status === 0) {
+    console.log('[Chrome] All dependencies appear resolved.');
+  }
 }
+
+
 console.log("=================================================");
 
 
