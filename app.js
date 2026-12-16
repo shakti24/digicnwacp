@@ -97,6 +97,27 @@ if (result.error) {
   }
 }
 
+// 4. Chromium starts and returns HTML containing Example Domain.
+const chromeTest = spawnSync(
+  browserChoice.executablePath,
+  [
+    '--headless',
+    '--no-sandbox',
+    '--disable-gpu',
+    '--disable-dev-shm-usage',
+    '--dump-dom',
+    'https://example.com'
+  ],
+  {
+    encoding: 'utf8',
+    timeout: 30000,
+    env: process.env
+  }
+);
+
+console.log('[Chrome] Launch status:', chromeTest.status);
+console.log('[Chrome] Output:', chromeTest.stdout?.slice(0, 1000));
+console.log('[Chrome] Error:', chromeTest.stderr?.slice(0, 2000));
 
 console.log("=================================================");
 
