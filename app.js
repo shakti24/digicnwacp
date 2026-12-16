@@ -68,6 +68,7 @@ const browserChoice = JSON.parse(
 console.log('[Chrome] Executable:', browserChoice.executablePath);
 
 //3. Lib found 
+const { spawnSync } = require('child_process');
 
 process.env.LD_LIBRARY_PATH = [
   chromeLibDir,
@@ -76,15 +77,6 @@ process.env.LD_LIBRARY_PATH = [
 
 const result = spawnSync('ldd', [browserChoice.executablePath], {
   encoding: 'utf8',
-  env: process.env
-});
-
-console.log(result.stdout);
-
-const { spawnSync } = require('child_process');
-const result = spawnSync('ldd', [browserChoice.executablePath], {
-  encoding: 'utf8',
-  timeout: 15000,
   env: process.env
 });
 
