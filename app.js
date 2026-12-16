@@ -172,6 +172,19 @@ console.log('[Chrome] Output:', chromeTest.stdout);
 console.log('[Chrome] Stderr beginning:', chromeTest.stderr?.slice(0, 5000));
 console.log('[Chrome] Stderr ending:', chromeTest.stderr?.slice(-2000));
 
+for (const file of [
+  '/sys/fs/cgroup/memory.max',
+  '/sys/fs/cgroup/memory/memory.limit_in_bytes',
+  '/proc/self/status'
+]) {
+  try {
+    console.log('\n[System]', file);
+    console.log(fs.readFileSync(file, 'utf8').slice(0, 2000));
+  } catch (e) {
+    console.log('[System] Not accessible:', file);
+  }
+}
+
 console.log("=================================================");
 
 
