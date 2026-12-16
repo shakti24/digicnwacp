@@ -10,6 +10,21 @@
  * Secrets live in .env, all other settings in config.json (see config.js).
  * The API key and webhook secret never reach the browser.
  */
+
+const os = require('os');
+
+console.log('OS:', os.type());
+console.log('Release:', os.release());
+console.log('Architecture:', os.arch());
+
+try {
+  console.log(
+    require('fs').readFileSync('/etc/os-release', 'utf8')
+  );
+} catch (e) {
+  console.log('OS details unavailable');
+}
+
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
