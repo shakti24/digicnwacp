@@ -101,23 +101,41 @@ if (result.error) {
 const chromeTest = spawnSync(
   browserChoice.executablePath,
   [
-    '--headless',
+    '--headless=new',
     '--no-sandbox',
     '--disable-gpu',
     '--disable-dev-shm-usage',
+    '--disable-software-rasterizer',
+    '--disable-extensions',
+    '--disable-background-networking',
+    '--disable-default-apps',
+    '--disable-sync',
+    '--disable-features=MediaRouter',
+    '--disable-breakpad',
+    '--no-zygote',
+    '--single-process',
+    '--no-first-run',
+    '--no-default-browser-check',
+    '--disable-crash-reporter',
     '--dump-dom',
-    'https://example.com'
+    'data:text/html,<h1>Chrome Working</h1>'
   ],
   {
     encoding: 'utf8',
-    timeout: 30000,
-    env: process.env
+    timeout: 20000,
+    env: {
+      ...process.env,
+      DBUS_SESSION_BUS_ADDRESS: 'disabled:'
+    },
+    maxBuffer: 1024 * 1024
   }
 );
 
-console.log('[Chrome] Launch status:', chromeTest.status);
-console.log('[Chrome] Output:', chromeTest.stdout?.slice(0, 1000));
-console.log('[Chrome] Error:', chromeTest.stderr?.slice(0, 2000));
+console.log('[Chrome] Status:', chromeTest.status);
+console.log('[Chrome] Signal:', chromeTest.signal);
+console.log('[Chrome] Error:', chromeTest.error?.message);
+console.log('[Chrome] Output:', chromeTest.stdout);
+console.log('[Chrome] Stderr:', chromeTest.stderr?.slice(-2000));
 
 console.log("=================================================");
 
