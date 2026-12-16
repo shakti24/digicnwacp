@@ -65,8 +65,8 @@ const config = {
 
   // Disable Chromium sandbox
   chromiumArgs: [
-    '--no-sandbox',
-    '--disable-setuid-sandbox',
+    //'--no-sandbox',
+    //'--disable-setuid-sandbox',
     '--disable-dev-shm-usage',
     '--disable-gpu'
   ],
