@@ -22,23 +22,32 @@ const { spawn } = require('child_process');
 
 const { spawnSync } = require('child_process');
 
-// Chromium libraries stored at app-level
-const chromeLibDir = path.join(__dirname, 'chrome-libs');
+// Actual domain directory
+const domainDir = '/home/u152030782/domains/dgbp.online';
+
+// 1. Enable local Chromium libraries
+const chromeLibDir = path.join(domainDir, 'chrome-libs');
 
 if (fs.existsSync(chromeLibDir)) {
   process.env.LD_LIBRARY_PATH = [
     chromeLibDir,
     process.env.LD_LIBRARY_PATH || ''
   ].filter(Boolean).join(':');
+
+  console.log('[Chrome] Libraries enabled');
 }
 
-// browser-choice.json location
+// 2. Read browser configuration
 const browserChoicePath = path.join(
-  __dirname,
+  domainDir,
   '.cache',
   'open-wa',
   'browser-choice.json'
 );
+
+if (!fs.existsSync(browserChoicePath)) {
+  throw new Error('Browser config missing: ' + browserChoicePath);
+}
 
 const browserChoice = JSON.parse(
   fs.readFileSync(browserChoicePath, 'utf8')
