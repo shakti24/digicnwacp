@@ -24,6 +24,17 @@ console.log('OS:', os.type());
 console.log('Release:', os.release());
 console.log('Platform:', process.platform);
 
+const chromePath =
+  '/home/u152030/domains/dgbp.online/.cache/puppeteer/chromium/linux-1774387/chrome-linux/chrome';
+
+const result = spawnSync('ldd', [chromePath], {
+  encoding: 'utf8'
+});
+
+console.log('CHROME DEPENDENCIES:');
+console.log(result.stdout || result.stderr);
+console.log('ERROR:', result.error?.message);
+console.log("=================================================");
 
 
 
