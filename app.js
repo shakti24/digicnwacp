@@ -11,25 +11,30 @@
  * The API key and webhook secret never reach the browser.
  */
 
-const os = require('os');
-
-console.log('OS:', os.type());
-console.log('Release:', os.release());
-console.log('Architecture:', os.arch());
-
-try {
-  console.log(
-    require('fs').readFileSync('/etc/os-release', 'utf8')
-  );
-} catch (e) {
-  console.log('OS details unavailable');
-}
 
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const os = require('os');
 const { spawn } = require('child_process');
+
+// Server environment diagnostics
+console.log('\n========== SERVER ENVIRONMENT ==========');
+console.log('OS:', os.type());
+console.log('Release:', os.release());
+console.log('Architecture:', os.arch());
+console.log('Node:', process.version);
+console.log('Home:', os.homedir());
+
+try {
+  console.log('Linux distribution:');
+  console.log(fs.readFileSync('/etc/os-release', 'utf8'));
+} catch (e) {
+  console.log('OS details unavailable:', e.message);
+}
+
+console.log('========================================');
 
 // Local Chrome shared-library support
 const chromeLibDir = path.join(__dirname, 'chrome-libs');
@@ -41,7 +46,21 @@ if (fs.existsSync(chromeLibDir)) {
   ].filter(Boolean).join(':');
 
   console.log('[Chrome] Local library path enabled:', chromeLibDir);
+} else {
+  console.log('[Chrome] Library folder not found:', chromeLibDir);
 }
+
+// const config = require('./config');
+// const outbound = require('./outbound');
+
+// config.load();
+// const createdFiles = config.ensureFiles();
+// if (createdFiles.length) config.reload();
+// const generatedSecrets = config.ensureSecrets();
+
+
+
+
 
 const config = require('./config');
 const outbound = require('./outbound');
