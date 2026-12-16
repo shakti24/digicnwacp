@@ -32,12 +32,15 @@ const APP_NAME = 'DigiCN WACP';
 const PANEL_HOST = config.get('PANEL_HOST');
 const PANEL_PORT = config.num('PANEL_PORT');
 
-// Render assigns the public HTTP port through process.env.PORT.
+// Hosting platforms (Render, Hostinger/LiteSpeed lsnode, Passenger) hand the public listen address
+// to the app through process.env.PORT. It can be a number or (on LiteSpeed/Passenger) a socket path.
 // Locally, retain the host and port configured in config.json.
-const RENDER_PORT = Number(process.env.PORT);
-const ON_RENDER = Number.isInteger(RENDER_PORT) && RENDER_PORT > 0;
-const LISTEN_HOST = ON_RENDER ? '0.0.0.0' : PANEL_HOST;
-const LISTEN_PORT = ON_RENDER ? RENDER_PORT : PANEL_PORT;
+const ENV_PORT = process.env.PORT ? String(process.env.PORT).trim() : '';
+const ON_HOST = ENV_PORT !== '';
+const ENV_PORT_IS_NUMBER = /^\d+$/.test(ENV_PORT) && Number(ENV_PORT) > 0;
+const LISTEN_PORT = ON_HOST ? (ENV_PORT_IS_NUMBER ? Number(ENV_PORT) : ENV_PORT) : PANEL_PORT;
+const LISTEN_HOST = ON_HOST ? '0.0.0.0' : PANEL_HOST;
+const LISTEN_IS_SOCKET = typeof LISTEN_PORT === 'string';
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const pending = { server: false, dashboard: false };
@@ -96,8 +99,8 @@ const actor = (req) => req.socket.remoteAddress || 'unknown';
 
 /** the full shareable link for a number's client view, built from how this request itself reached us */
 function clientUrl(req, numberId, key) {
-  const host = req.headers.host || `localhost:${LISTEN_PORT}`;
-  // Render terminates HTTPS at its proxy and forwards the original protocol.
+  const host = req.headers.host || `localhost:${LISTEN_IS_SOCKET ? PANEL_PORT : LISTEN_PORT}`;
+  // Hosting proxies terminate HTTPS and forward the original protocol.
   const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
   const protocol = forwardedProto === 'https' ? 'https' : 'http';
   return `${protocol}://${host}/client?number=${encodeURIComponent(numberId)}&key=${encodeURIComponent(key)}`;
@@ -580,10 +583,10 @@ async function api(req, res, url) {
   if (is('POST', '/api/chat/clear')) {
     const b = await readBody(req);
     if (!CHAT_ID_RE.test(String(b.chatId || ''))) return sendJson(res, 400, { error: 'Invalid chat' });
-    const n = chats.clearChat(String(b.chatId));
+    const removed = chats.clearChat(String(b.chatId));
     media.prune(chats.mediaFiles());
-    activity.add('action', `Chat with ${String(b.chatId).replace(/@.*/, '')} cleared (${n} messages)`, { by: who });
-    return sendJson(res, 200, { ok: true, removed: n });
+    activity.add('action', `Chat with ${String(b.chatId).replace(/@.*/, '')} cleared (${removed} messages)`, { by: who });
+    return sendJson(res, 200, { ok: true, removed });
   }
   if (is('DELETE', '/api/chats')) { chats.clear(); media.prune(chats.mediaFiles()); activity.add('action', 'Chat history cleared', { by: who }); return sendJson(res, 200, { ok: true }); }
 
@@ -611,7 +614,8 @@ function serveStatic(req, res, pathname) {
   });
 }
 
-const server = http.createServer(async (req, res) => {
+/** the one request handler for the whole Dashboard (passed to http.createServer in startServer) */
+async function handleRequest(req, res) {
   try {
     const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
 
@@ -648,7 +652,7 @@ const server = http.createServer(async (req, res) => {
     if (res.headersSent) return res.end();
     sendJson(res, err.status || 500, { error: err.message || 'Server error' });
   }
-});
+}
 
 function openBrowser(url) {
   try {
@@ -661,8 +665,14 @@ function pruneAll() {
   try { syslog.prune(); for (const n of platform.all()) { n.activity.prune(); n.webhook.prune(); n.chats.prune(); n.media.prune(n.chats.mediaFiles()); } } catch (e) { console.error('Log clean-up failed: ' + e.message); }
 }
 
-server.listen(LISTEN_PORT, LISTEN_HOST, async () => {
-  const shown = `http://${['0.0.0.0', '::'].includes(LISTEN_HOST) ? 'localhost' : LISTEN_HOST}:${LISTEN_PORT}`;
+// ------------------------------------------------------------------ startup ----
+let httpServer = null;
+
+/** runs once the Dashboard is listening: banner, background jobs, autostart of Webhook/Server */
+async function onListening() {
+  const shown = LISTEN_IS_SOCKET
+    ? `socket ${LISTEN_PORT}`
+    : `http://${['0.0.0.0', '::'].includes(LISTEN_HOST) ? 'localhost' : LISTEN_HOST}:${LISTEN_PORT}`;
   const line = (a, b) => console.log(`  ${a.padEnd(10)} ${b}`);
   console.log(`\n${APP_NAME}`);
   line('Dashboard', shown);
@@ -683,30 +693,50 @@ server.listen(LISTEN_PORT, LISTEN_HOST, async () => {
   setInterval(pruneAll, 3600 * 1000).unref();
   const main = platform.get('main');
   platform.all().forEach((n) => n.manager.init());
-  main.activity.add('panel_start', `${APP_NAME} Dashboard started on ${LISTEN_HOST}:${LISTEN_PORT}`);
+  main.activity.add('panel_start', `${APP_NAME} Dashboard started on ${LISTEN_IS_SOCKET ? LISTEN_PORT : LISTEN_HOST + ':' + LISTEN_PORT}`);
   if (createdFiles.length || generatedSecrets.length) {
     main.activity.add('settings_changed', `First run: created ${createdFiles.join(', ') || 'nothing'}; generated keys: ${generatedSecrets.join(', ') || 'none'}`, { by: 'setup' });
   }
 
   for (const n of platform.all()) {
-    if (config.bool('WEBHOOK_ENABLED') && n.setupStatus().ready) {
-      const r = await n.webhook.start('dashboard');
-      if (!r.ok) console.log(`  Webhook (${n.id}): ` + r.error);
-    }
-    if (config.bool('OPENWA_AUTOSTART') && n.setupStatus().ready) {
-      const r = await n.manager.start('autostart');
-      console.log(r.ok ? `\n  Starting the Server for "${n.id}" (first start can take a minute)...` : `\n  Server (${n.id}): ` + r.error);
+    try {
+      if (config.bool('WEBHOOK_ENABLED') && n.setupStatus().ready) {
+        const r = await n.webhook.start('dashboard');
+        if (!r.ok) console.log(`  Webhook (${n.id}): ` + r.error);
+      }
+      if (config.bool('OPENWA_AUTOSTART') && n.setupStatus().ready) {
+        const r = await n.manager.start('autostart');
+        console.log(r.ok ? `\n  Starting the Server for "${n.id}" (first start can take a minute)...` : `\n  Server (${n.id}): ` + r.error);
+      }
+    } catch (e) {
+      // a failure to start one number's Webhook/Server (e.g. "spawn npx ENOENT") must never take the Dashboard down
+      console.error(`  Number "${n.id}" could not be started: ${e.message}`);
+      syslog.add({ source: 'system', number: n.id, type: 'autostart_failed', level: 'error', message: `Autostart failed: ${e.message}` });
     }
   }
-  if (process.env.DIGICN_OPEN_BROWSER === '1') openBrowser(shown);
-});
+  if (process.env.DIGICN_OPEN_BROWSER === '1' && !ON_HOST) openBrowser(shown);
+}
 
-server.on('error', (err) => {
-  console.error(err.code === 'EADDRINUSE'
-    ? `\nPort ${LISTEN_PORT} is already in use (is DigiCN WACP already running?). Check the configured dashboard port or close the other program.`
-    : err.message);
-  process.exit(1);
-});
+/** create the HTTP server and call listen() exactly once (hosts like Hostinger's lsnode ignore a second call) */
+function startServer() {
+  if (httpServer) return httpServer;
+
+  httpServer = http.createServer(handleRequest);
+
+  httpServer.on('error', (err) => {
+    console.error(err.code === 'EADDRINUSE'
+      ? `\nPort ${LISTEN_PORT} is already in use (is DigiCN WACP already running?). Check the configured dashboard port or close the other program.`
+      : err.message);
+    process.exit(1);
+  });
+
+  if (LISTEN_IS_SOCKET) httpServer.listen(LISTEN_PORT, onListening);
+  else httpServer.listen(LISTEN_PORT, LISTEN_HOST, onListening);
+
+  return httpServer;
+}
+
+startServer();
 
 let closing = false;
 async function bye() {
@@ -714,12 +744,23 @@ async function bye() {
   closing = true;
   console.log('\nShutting down...');
   for (const n of platform.all()) {
-    await n.webhook.stop('dashboard');
-    await n.manager.shutdown();
-    n.chats.flush();
-    n.contacts.flush();
+    try {
+      await n.webhook.stop('dashboard');
+      await n.manager.shutdown();
+      n.chats.flush();
+      n.contacts.flush();
+    } catch (e) { console.error(`Shutdown of "${n.id}" failed: ${e.message}`); }
   }
   process.exit(0);
 }
 process.on('SIGINT', bye);
 process.on('SIGTERM', bye);
+
+// A failed child process (spawn ENOENT etc.) surfaces as an error event; log it instead of crashing the Dashboard.
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught error: ' + (err && err.stack || err));
+  try { syslog.add({ source: 'system', type: 'uncaught_exception', level: 'error', message: String(err && err.message || err) }); } catch { /* ignore */ }
+});
+process.on('unhandledRejection', (err) => {
+  console.error('Unhandled rejection: ' + (err && err.stack || err));
+});
