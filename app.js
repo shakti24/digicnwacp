@@ -19,8 +19,7 @@ const crypto = require('crypto');
 const os = require('os');
 const { spawn } = require('child_process');
 
-const fs = require('fs');
-const path = require('path');
+
 const { spawnSync } = require('child_process');
 
 // Chromium libraries stored at app-level
