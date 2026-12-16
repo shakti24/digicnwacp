@@ -26,6 +26,20 @@ const domainDir = '/home/u152030782/domains/dgbp.online';
 // 1. Enable local Chromium libraries
 const chromeLibDir = path.join(domainDir, 'chrome-libs');
 
+console.log('[Chrome] Library directory:', chromeLibDir);
+
+for (const file of [
+  'libatk-bridge-2.0.so.0',
+  'libatspi.so.0'
+]) {
+  const fullPath = path.join(chromeLibDir, file);
+
+  console.log(
+    file,
+    fs.existsSync(fullPath) ? 'EXISTS' : 'MISSING'
+  );
+}
+
 if (fs.existsSync(chromeLibDir)) {
   process.env.LD_LIBRARY_PATH = [
     chromeLibDir,
@@ -54,6 +68,19 @@ const browserChoice = JSON.parse(
 console.log('[Chrome] Executable:', browserChoice.executablePath);
 
 //3. Lib found 
+
+process.env.LD_LIBRARY_PATH = [
+  chromeLibDir,
+  process.env.LD_LIBRARY_PATH || ''
+].filter(Boolean).join(':');
+
+const result = spawnSync('ldd', [browserChoice.executablePath], {
+  encoding: 'utf8',
+  env: process.env
+});
+
+console.log(result.stdout);
+
 const { spawnSync } = require('child_process');
 const result = spawnSync('ldd', [browserChoice.executablePath], {
   encoding: 'utf8',
