@@ -661,7 +661,18 @@ function pruneAll() {
   try { syslog.prune(); for (const n of platform.all()) { n.activity.prune(); n.webhook.prune(); n.chats.prune(); n.media.prune(n.chats.mediaFiles()); } } catch (e) { console.error('Log clean-up failed: ' + e.message); }
 }
 
-server.listen(LISTEN_PORT, LISTEN_HOST, async () => {
+
+
+let server;
+
+function startServer() {
+  if (server?.listening) {
+    return server;
+  }
+
+  server = http.createServer(app);
+
+  server.listen(LISTEN_PORT, LISTEN_HOST, async () => {
   const shown = `http://${['0.0.0.0', '::'].includes(LISTEN_HOST) ? 'localhost' : LISTEN_HOST}:${LISTEN_PORT}`;
   const line = (a, b) => console.log(`  ${a.padEnd(10)} ${b}`);
   console.log(`\n${APP_NAME}`);
@@ -707,6 +718,58 @@ server.on('error', (err) => {
     : err.message);
   process.exit(1);
 });
+
+  return server;
+}
+
+startServer();
+
+// server.listen(LISTEN_PORT, LISTEN_HOST, async () => {
+//   const shown = `http://${['0.0.0.0', '::'].includes(LISTEN_HOST) ? 'localhost' : LISTEN_HOST}:${LISTEN_PORT}`;
+//   const line = (a, b) => console.log(`  ${a.padEnd(10)} ${b}`);
+//   console.log(`\n${APP_NAME}`);
+//   line('Dashboard', shown);
+//   for (const n of platform.all()) {
+//     line('Number', `${n.id}: Server ${n.baseUrl} (session "${n.sessionId}"), Webhook ${n.webhook.status().listenUrl} (${config.bool('WEBHOOK_ENABLED') ? 'on' : 'off'})`);
+//   }
+//   line('Login', config.get('PANEL_PASSWORD') ? `user "${config.get('PANEL_USER')}" + password` : 'none (this computer only)');
+//   line('Logs', `System log kept ${config.num('LOG_RETENTION_DAYS')} days`);
+//   if (createdFiles.length) console.log(`\n  First run: created ${createdFiles.join(' and ')}.`);
+//   if (migrated.length) console.log(`  Upgrade: moved ${migrated.join(', ')} into data/sessions/main/ (number "main").`);
+//   if (generatedSecrets.length) console.log(`  Generated secure keys in .env: ${generatedSecrets.join(', ')} (change them any time in Settings).`);
+
+//   const setup = config.setupStatus();
+//   if (!setup.ready) console.log(`\n  Setup needed: ${setup.missing.map((m) => m.label).join(', ')} - open the Dashboard, go to Settings.`);
+
+//   syslog.start();
+//   pruneAll();
+//   setInterval(pruneAll, 3600 * 1000).unref();
+//   const main = platform.get('main');
+//   platform.all().forEach((n) => n.manager.init());
+//   main.activity.add('panel_start', `${APP_NAME} Dashboard started on ${LISTEN_HOST}:${LISTEN_PORT}`);
+//   if (createdFiles.length || generatedSecrets.length) {
+//     main.activity.add('settings_changed', `First run: created ${createdFiles.join(', ') || 'nothing'}; generated keys: ${generatedSecrets.join(', ') || 'none'}`, { by: 'setup' });
+//   }
+
+//   for (const n of platform.all()) {
+//     if (config.bool('WEBHOOK_ENABLED') && n.setupStatus().ready) {
+//       const r = await n.webhook.start('dashboard');
+//       if (!r.ok) console.log(`  Webhook (${n.id}): ` + r.error);
+//     }
+//     if (config.bool('OPENWA_AUTOSTART') && n.setupStatus().ready) {
+//       const r = await n.manager.start('autostart');
+//       console.log(r.ok ? `\n  Starting the Server for "${n.id}" (first start can take a minute)...` : `\n  Server (${n.id}): ` + r.error);
+//     }
+//   }
+//   if (process.env.DIGICN_OPEN_BROWSER === '1') openBrowser(shown);
+// });
+
+// server.on('error', (err) => {
+//   console.error(err.code === 'EADDRINUSE'
+//     ? `\nPort ${LISTEN_PORT} is already in use (is DigiCN WACP already running?). Check the configured dashboard port or close the other program.`
+//     : err.message);
+//   process.exit(1);
+// });
 
 let closing = false;
 async function bye() {
