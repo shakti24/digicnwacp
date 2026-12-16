@@ -57,6 +57,7 @@ const config1 = {
   apiKey,
 };
 
+/*
 const config = {
   sessionId: pick('OPENWA_SESSION_ID', 'server.sessionId', 'main'),
   host: pick('OPENWA_BIND_HOST', 'server.bindHost', '127.0.0.1'),
@@ -71,6 +72,8 @@ const config = {
     '--disable-gpu'
   ],
 };
+*/
+
 // OpenWA's own built-in dashboard (optional, off by default - the DigiCN WACP Dashboard replaces it)
 if (flag('OPENWA_DASHBOARD', 'server.builtinDashboard', 'false')) {
   config.dashboard = true;
