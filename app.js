@@ -20,8 +20,6 @@ const os = require('os');
 const { spawn } = require('child_process');
 
 
-const { spawnSync } = require('child_process');
-
 // Actual domain directory
 const domainDir = '/home/u152030782/domains/dgbp.online';
 
@@ -54,6 +52,23 @@ const browserChoice = JSON.parse(
 );
 
 console.log('[Chrome] Executable:', browserChoice.executablePath);
+
+//3. Lib found 
+const { spawnSync } = require('child_process');
+const result = spawnSync('ldd', [browserChoice.executablePath], {
+  encoding: 'utf8',
+  timeout: 15000,
+  env: process.env
+});
+
+console.log('[Chrome] Dependency check:');
+console.log(result.stdout);
+
+if (result.stdout.includes('not found')) {
+  console.log('[Chrome] Some libraries are still missing.');
+} else {
+  console.log('[Chrome] All dependencies appear resolved.');
+}
 console.log("=================================================");
 
 
