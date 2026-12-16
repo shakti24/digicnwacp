@@ -16,6 +16,18 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 
+// Local Chrome shared-library support
+const chromeLibDir = path.join(__dirname, 'chrome-libs');
+
+if (fs.existsSync(chromeLibDir)) {
+  process.env.LD_LIBRARY_PATH = [
+    chromeLibDir,
+    process.env.LD_LIBRARY_PATH || ''
+  ].filter(Boolean).join(':');
+
+  console.log('[Chrome] Local library path enabled:', chromeLibDir);
+}
+
 const config = require('./config');
 const outbound = require('./outbound');
 config.load();
