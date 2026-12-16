@@ -137,53 +137,53 @@ if (result.error) {
 // console.log('[Chrome] Output:', chromeTest.stdout);
 // console.log('[Chrome] Stderr:', chromeTest.stderr?.slice(-2000));
 
-const chromeTest = spawnSync(
-  browserChoice.executablePath,
-  [
-    '--headless',
-    '--no-sandbox',
-    '--disable-setuid-sandbox',
-    '--disable-gpu',
-    '--disable-dev-shm-usage',
-    '--disable-extensions',
-    '--disable-background-networking',
-    '--disable-breakpad',
-    '--no-first-run',
-    '--no-default-browser-check',
-    '--disable-features=MediaRouter',
-    '--dump-dom',
-    'data:text/html,<h1>Chrome Working</h1>'
-  ],
-  {
-    encoding: 'utf8',
-    timeout: 60000,
-    env: {
-      ...process.env,
-      DBUS_SESSION_BUS_ADDRESS: ''
-    },
-    maxBuffer: 2 * 1024 * 1024
-  }
-);
+// const chromeTest = spawnSync(
+//   browserChoice.executablePath,
+//   [
+//     '--headless',
+//     '--no-sandbox',
+//     '--disable-setuid-sandbox',
+//     '--disable-gpu',
+//     '--disable-dev-shm-usage',
+//     '--disable-extensions',
+//     '--disable-background-networking',
+//     '--disable-breakpad',
+//     '--no-first-run',
+//     '--no-default-browser-check',
+//     '--disable-features=MediaRouter',
+//     '--dump-dom',
+//     'data:text/html,<h1>Chrome Working</h1>'
+//   ],
+//   {
+//     encoding: 'utf8',
+//     timeout: 60000,
+//     env: {
+//       ...process.env,
+//       DBUS_SESSION_BUS_ADDRESS: ''
+//     },
+//     maxBuffer: 2 * 1024 * 1024
+//   }
+// );
 
-console.log('[Chrome] Status:', chromeTest.status);
-console.log('[Chrome] Signal:', chromeTest.signal);
-console.log('[Chrome] Error:', chromeTest.error?.message);
-console.log('[Chrome] Output:', chromeTest.stdout);
-console.log('[Chrome] Stderr beginning:', chromeTest.stderr?.slice(0, 5000));
-console.log('[Chrome] Stderr ending:', chromeTest.stderr?.slice(-2000));
+// console.log('[Chrome] Status:', chromeTest.status);
+// console.log('[Chrome] Signal:', chromeTest.signal);
+// console.log('[Chrome] Error:', chromeTest.error?.message);
+// console.log('[Chrome] Output:', chromeTest.stdout);
+// console.log('[Chrome] Stderr beginning:', chromeTest.stderr?.slice(0, 5000));
+// console.log('[Chrome] Stderr ending:', chromeTest.stderr?.slice(-2000));
 
-for (const file of [
-  '/sys/fs/cgroup/memory.max',
-  '/sys/fs/cgroup/memory/memory.limit_in_bytes',
-  '/proc/self/status'
-]) {
-  try {
-    console.log('\n[System]', file);
-    console.log(fs.readFileSync(file, 'utf8').slice(0, 2000));
-  } catch (e) {
-    console.log('[System] Not accessible:', file);
-  }
-}
+// for (const file of [
+//   '/sys/fs/cgroup/memory.max',
+//   '/sys/fs/cgroup/memory/memory.limit_in_bytes',
+//   '/proc/self/status'
+// ]) {
+//   try {
+//     console.log('\n[System]', file);
+//     console.log(fs.readFileSync(file, 'utf8').slice(0, 2000));
+//   } catch (e) {
+//     console.log('[System] Not accessible:', file);
+//   }
+// }
 
 console.log("=================================================");
 
