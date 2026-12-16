@@ -147,21 +147,21 @@ const chromeTest = spawnSync(
     '--disable-dev-shm-usage',
     '--disable-extensions',
     '--disable-background-networking',
-    '--disable-software-rasterizer',
-    '--disable-features=VizDisplayCompositor,MediaRouter',
     '--disable-breakpad',
     '--no-first-run',
-    '--no-zygote',
-    '--renderer-process-limit=1',
-    '--disable-site-isolation-trials',
+    '--no-default-browser-check',
+    '--disable-features=MediaRouter',
     '--dump-dom',
     'data:text/html,<h1>Chrome Working</h1>'
   ],
   {
     encoding: 'utf8',
-    timeout: 30000,
-    env: process.env,
-    maxBuffer: 1024 * 1024
+    timeout: 60000,
+    env: {
+      ...process.env,
+      DBUS_SESSION_BUS_ADDRESS: ''
+    },
+    maxBuffer: 2 * 1024 * 1024
   }
 );
 
@@ -169,7 +169,8 @@ console.log('[Chrome] Status:', chromeTest.status);
 console.log('[Chrome] Signal:', chromeTest.signal);
 console.log('[Chrome] Error:', chromeTest.error?.message);
 console.log('[Chrome] Output:', chromeTest.stdout);
-console.log('[Chrome] Stderr:', chromeTest.stderr?.slice(0, 4000));
+console.log('[Chrome] Stderr beginning:', chromeTest.stderr?.slice(0, 5000));
+console.log('[Chrome] Stderr ending:', chromeTest.stderr?.slice(-2000));
 
 console.log("=================================================");
 
