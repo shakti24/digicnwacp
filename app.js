@@ -19,30 +19,33 @@ const crypto = require('crypto');
 const os = require('os');
 const { spawn } = require('child_process');
 
-console.log('Architecture:', os.arch());
-console.log('OS:', os.type());
-console.log('Release:', os.release());
-console.log('Platform:', process.platform);
-
+const fs = require('fs');
+const path = require('path');
 const { spawnSync } = require('child_process');
 
-const chromePath =
-  '/home/u152030782/domains/dgbp.online/.cache/puppeteer/chromium/linux-1774387/chrome-linux/chrome';
+// Chromium libraries stored at app-level
+const chromeLibDir = path.join(__dirname, 'chrome-libs');
 
-const result = spawnSync(
-  '/usr/bin/ldd',
-  [chromePath],
-  {
-    encoding: 'utf8',
-    timeout: 15000
-  }
+if (fs.existsSync(chromeLibDir)) {
+  process.env.LD_LIBRARY_PATH = [
+    chromeLibDir,
+    process.env.LD_LIBRARY_PATH || ''
+  ].filter(Boolean).join(':');
+}
+
+// browser-choice.json location
+const browserChoicePath = path.join(
+  __dirname,
+  '.cache',
+  'open-wa',
+  'browser-choice.json'
 );
 
-console.log('LDD STATUS:', result.status);
-console.log('LDD SIGNAL:', result.signal);
-console.log('LDD ERROR:', result.error?.message || 'None');
-console.log('LDD STDOUT:', String(result.stdout || 'EMPTY'));
-console.log('LDD STDERR:', String(result.stderr || 'EMPTY'));
+const browserChoice = JSON.parse(
+  fs.readFileSync(browserChoicePath, 'utf8')
+);
+
+console.log('[Chrome] Executable:', browserChoice.executablePath);
 console.log("=================================================");
 
 
