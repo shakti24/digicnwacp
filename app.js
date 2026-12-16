@@ -38,10 +38,10 @@ for (const file of [
 ]) {
   const fullPath = path.join(chromeLibDir, file);
 
-  console.log(
-    `[Chrome] ${file}:`,
-    fs.existsSync(fullPath) ? 'EXISTS' : 'MISSING'
-  );
+  // console.log(
+  //   `[Chrome] ${file}:`,
+  //   fs.existsSync(fullPath) ? 'EXISTS' : 'MISSING'
+  // );
 }
 
 // Set library path before launching Chromium
@@ -88,7 +88,7 @@ console.log('[Chrome] Dependency check:');
 if (result.error) {
   console.log('[Chrome] ldd error:', result.error.message);
 } else {
-  console.log(result.stdout);
+  //console.log(result.stdout);
 
   if (result.stdout && result.stdout.includes('not found')) {
     console.log('[Chrome] Some libraries are still missing.');
@@ -98,31 +98,66 @@ if (result.error) {
 }
 
 // 4. Chromium starts and returns HTML containing Example Domain.
+// const chromeTest = spawnSync(
+//   browserChoice.executablePath,
+//   [
+//     '--headless=new',
+//     '--no-sandbox',
+//     '--disable-gpu',
+//     '--disable-dev-shm-usage',
+//     '--disable-software-rasterizer',
+//     '--disable-extensions',
+//     '--disable-background-networking',
+//     '--disable-default-apps',
+//     '--disable-sync',
+//     '--disable-features=MediaRouter',
+//     '--disable-breakpad',
+//     '--no-zygote',
+//     '--single-process',
+//     '--no-first-run',
+//     '--no-default-browser-check',
+//     '--disable-crash-reporter',
+//     '--dump-dom',
+//     'data:text/html,<h1>Chrome Working</h1>'
+//   ],
+//   {
+//     encoding: 'utf8',
+//     timeout: 20000,
+//     env: {
+//       ...process.env,
+//       DBUS_SESSION_BUS_ADDRESS: 'disabled:'
+//     },
+//     maxBuffer: 1024 * 1024
+//   }
+// );
+
+// console.log('[Chrome] Status:', chromeTest.status);
+// console.log('[Chrome] Signal:', chromeTest.signal);
+// console.log('[Chrome] Error:', chromeTest.error?.message);
+// console.log('[Chrome] Output:', chromeTest.stdout);
+// console.log('[Chrome] Stderr:', chromeTest.stderr?.slice(-2000));
+
 const chromeTest = spawnSync(
   browserChoice.executablePath,
   [
-    '--headless=new',
+    '--headless',
     '--no-sandbox',
     '--disable-gpu',
     '--disable-dev-shm-usage',
-    '--disable-software-rasterizer',
     '--disable-extensions',
     '--disable-background-networking',
     '--disable-default-apps',
     '--disable-sync',
     '--disable-features=MediaRouter',
     '--disable-breakpad',
-    '--no-zygote',
-    '--single-process',
     '--no-first-run',
     '--no-default-browser-check',
-    '--disable-crash-reporter',
     '--dump-dom',
     'data:text/html,<h1>Chrome Working</h1>'
   ],
   {
     encoding: 'utf8',
-    timeout: 20000,
+    timeout: 30000,
     env: {
       ...process.env,
       DBUS_SESSION_BUS_ADDRESS: 'disabled:'
@@ -135,7 +170,7 @@ console.log('[Chrome] Status:', chromeTest.status);
 console.log('[Chrome] Signal:', chromeTest.signal);
 console.log('[Chrome] Error:', chromeTest.error?.message);
 console.log('[Chrome] Output:', chromeTest.stdout);
-console.log('[Chrome] Stderr:', chromeTest.stderr?.slice(-2000));
+console.log('[Chrome] Stderr:', chromeTest.stderr?.slice(-3000));
 
 console.log("=================================================");
 
