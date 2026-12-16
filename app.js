@@ -698,23 +698,64 @@ async function onListening() {
     main.activity.add('settings_changed', `First run: created ${createdFiles.join(', ') || 'nothing'}; generated keys: ${generatedSecrets.join(', ') || 'none'}`, { by: 'setup' });
   }
 
-  for (const n of platform.all()) {
-    try {
-      if (config.bool('WEBHOOK_ENABLED') && n.setupStatus().ready) {
+  if (process.env.DIGICN_OPEN_BROWSER === '1' && !ON_HOST) openBrowser(shown);
+
+  // Staged start-up (the Dashboard is already up and answering requests at this point):
+  //   stage 1: Webhooks (light), stage 2: WhatsApp Servers (heavy: Chrome), one number at a time.
+  // Running in the background so a slow Server start never delays the Dashboard.
+  stagedStartup().catch((e) => console.error('Staged start-up failed: ' + e.message));
+}
+
+const STAGE_DELAY_MS = Math.max(0, Number(process.env.STARTUP_STAGE_DELAY_MS) || 3000);
+const SETTLE_TIMEOUT_MS = Math.max(10000, Number(process.env.STARTUP_SETTLE_TIMEOUT_MS) || 180000);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** wait until a number's Server is past the heavy start-up (ready / QR shown / crashed / stopped) or the timeout passes */
+async function waitForSettle(n, timeoutMs) {
+  const until = Date.now() + timeoutMs;
+  while (Date.now() < until) {
+    const phase = n.manager.snapshot().phase;
+    if (!['starting', 'connecting', 'stopping'].includes(phase)) return phase;
+    await sleep(2000);
+  }
+  return n.manager.snapshot().phase;
+}
+
+async function stagedStartup() {
+  const nums = platform.all().filter((n) => n.setupStatus().ready);
+
+  // stage 1 - Webhooks: cheap, so they are up before WhatsApp starts sending events
+  if (config.bool('WEBHOOK_ENABLED')) {
+    for (const n of nums) {
+      try {
         const r = await n.webhook.start('dashboard');
         if (!r.ok) console.log(`  Webhook (${n.id}): ` + r.error);
+      } catch (e) {
+        console.error(`  Webhook (${n.id}) could not be started: ${e.message}`);
+        syslog.add({ source: 'system', number: n.id, type: 'autostart_failed', level: 'error', message: `Webhook autostart failed: ${e.message}` });
       }
-      if (config.bool('OPENWA_AUTOSTART') && n.setupStatus().ready) {
+    }
+    await sleep(STAGE_DELAY_MS);
+  }
+
+  // stage 2 - WhatsApp Servers: the heavy part (Node + Chrome). One at a time; the next one waits until the
+  // previous one has settled, so the host never sees several Chrome launches and downloads at once.
+  if (config.bool('OPENWA_AUTOSTART')) {
+    for (const n of nums) {
+      try {
         const r = await n.manager.start('autostart');
-        console.log(r.ok ? `\n  Starting the Server for "${n.id}" (first start can take a minute)...` : `\n  Server (${n.id}): ` + r.error);
+        if (!r.ok) { console.log(`\n  Server (${n.id}): ` + r.error); continue; }
+        console.log(`\n  Starting the Server for "${n.id}" (first start can take a minute)...`);
+        const phase = await waitForSettle(n, SETTLE_TIMEOUT_MS);
+        console.log(`  Server (${n.id}): ${phase}`);
+        await sleep(STAGE_DELAY_MS);
+      } catch (e) {
+        // a failure to start one number's Server must never take the Dashboard (or the other numbers) down
+        console.error(`  Server (${n.id}) could not be started: ${e.message}`);
+        syslog.add({ source: 'system', number: n.id, type: 'autostart_failed', level: 'error', message: `Server autostart failed: ${e.message}` });
       }
-    } catch (e) {
-      // a failure to start one number's Webhook/Server (e.g. "spawn npx ENOENT") must never take the Dashboard down
-      console.error(`  Number "${n.id}" could not be started: ${e.message}`);
-      syslog.add({ source: 'system', number: n.id, type: 'autostart_failed', level: 'error', message: `Autostart failed: ${e.message}` });
     }
   }
-  if (process.env.DIGICN_OPEN_BROWSER === '1' && !ON_HOST) openBrowser(shown);
 }
 
 /** create the HTTP server and call listen() exactly once (hosts like Hostinger's lsnode ignore a second call) */
