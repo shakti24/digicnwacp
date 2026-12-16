@@ -27,7 +27,7 @@ console.log('Platform:', process.platform);
 const { spawnSync } = require('child_process');
 
 const chromePath =
-  '/home/u152030/domains/dgbp.online/.cache/puppeteer/chromium/linux-1774387/chrome-linux/chrome';
+  '/home/u152030782/domains/dgbp.online/.cache/puppeteer/chromium/linux-1774387/chrome-linux/chrome';
 
 const result = spawnSync(
   '/usr/bin/ldd',
