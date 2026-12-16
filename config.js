@@ -69,7 +69,7 @@ const FIELDS = [
     help: 'Must differ from the Dashboard port.' },
 
   // ---- Webhook
-  { key: 'WEBHOOK_ENABLED', json: 'webhook.enabled', group: 'webhook', label: 'Receive incoming messages (webhook)', type: 'bool', def: 'false', apply: ['webhook', 'server'],
+  { key: 'WEBHOOK_ENABLED', json: 'webhook.enabled', group: 'webhook', label: 'Receive incoming messages (webhook)', type: 'bool', def: 'true', apply: ['webhook', 'server'],
     help: 'Turn off to stop receiving replies, delivery ticks and events.' },
   { key: 'WEBHOOK_SECRET', group: 'webhook', label: 'Webhook secret', type: 'secret', requiredIf: () => bool('WEBHOOK_ENABLED'), apply: ['webhook', 'server'], validate: secret(8),
     help: 'Shared password between the Server and the Webhook (sent as X-Webhook-Secret). Created automatically. Stored in .env.' },
