@@ -27,7 +27,7 @@ console.log('Platform:', process.platform);
 const chromePath =
   '/home/u152030/domains/dgbp.online/.cache/puppeteer/chromium/linux-1774387/chrome-linux/chrome';
 
-const result = spawnSync('ldd', [chromePath], {
+const result = spawn('ldd', [chromePath], {
   encoding: 'utf8'
 });
 
