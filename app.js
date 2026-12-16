@@ -19,7 +19,7 @@ const crypto = require('crypto');
 const os = require('os');
 const { spawn } = require('child_process');
 
-/*
+
 const { spawnSync } = require('child_process');
 
 // Actual domain directory
@@ -187,7 +187,7 @@ if (result.error) {
 
 console.log("=================================================");
 
-*/
+
 
 const config = require('./config');
 const outbound = require('./outbound');
