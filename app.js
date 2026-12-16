@@ -23,6 +23,8 @@ const { spawn } = require('child_process');
 // Actual domain directory
 const domainDir = '/home/u152030782/domains/dgbp.online';
 
+
+
 // 1. Enable local Chromium libraries
 const chromeLibDir = path.join(domainDir, 'chrome-libs');
 
@@ -53,7 +55,7 @@ if (fs.existsSync(chromeLibDir)) {
 const browserChoicePath = path.join(
   domainDir,
   '.cache',
-  'open-wa',
+  'puppeteer',
   'browser-choice.json'
 );
 
