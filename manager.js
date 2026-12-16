@@ -80,6 +80,17 @@ module.exports = function create(ctx) {
       const parts = String(env.PATH || '').split(path.delimiter).filter(Boolean);
       if (!parts.includes(nodeDir)) env.PATH = [nodeDir, ...parts, '/usr/local/bin', '/usr/bin', '/bin'].join(path.delimiter);
     }
+    // Use a Chrome/Chromium that is already installed instead of letting Puppeteer download and unzip its own
+    // (the download/unzip step is what fails on limited hosts). Set CHROME_PATH in .env to choose one explicitly.
+    const chromePath = [process.env.CHROME_PATH, '/usr/bin/google-chrome-stable', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser']
+      .find((p) => p && fs.existsSync(p));
+    if (chromePath) {
+      env.PUPPETEER_EXECUTABLE_PATH = chromePath;
+      env.CHROME_PATH = chromePath;
+      env.PUPPETEER_SKIP_DOWNLOAD = 'true';
+    }
+    // keep the Server's Node heap small so it leaves room for Chrome (override with OPENWA_NODE_OPTIONS)
+    env.NODE_OPTIONS = process.env.OPENWA_NODE_OPTIONS || env.NODE_OPTIONS || '--max-old-space-size=384';
     Object.assign(env, {
       OPENWA_API_KEY: ctx.apiKey,
       OPENWA_SESSION_ID: c.sessionId,
