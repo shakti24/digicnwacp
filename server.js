@@ -36,12 +36,27 @@ const LOG_FILE = 'debug.log';
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 
-const CHROME_ARGS = [
+const CHROME_ARGS_1 = [
   '--no-sandbox',
   '--disable-setuid-sandbox',
   '--disable-dev-shm-usage', // use /tmp instead of /dev/shm (common fix on small servers/docker)
   '--disable-gpu',
   ...(process.env.CHROME_ARGS ? process.env.CHROME_ARGS.split(' ').filter(Boolean) : []),
+];
+
+const CHROME_ARGS = [
+  '--no-sandbox',
+  '--disable-setuid-sandbox',
+  '--disable-dev-shm-usage',
+  '--disable-gpu',
+  '--no-zygote',
+  '--disable-background-networking',
+  '--disable-breakpad',
+  '--disable-crash-reporter',
+  '--disable-extensions',
+  '--disable-sync',
+  '--disable-default-apps',
+  '--disable-features=MediaRouter,OptimizationHints',
 ];
 
 const isLinux = process.platform === 'linux';
