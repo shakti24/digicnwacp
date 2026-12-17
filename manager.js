@@ -1,1 +1,367 @@
-"use strict";const{spawn:e}=require("child_process"),EventEmitter=require("events"),fs=require("fs"),path=require("path"),config=require("./config");module.exports=function t(r){let s=r.activity,n=new EventEmitter;n.setMaxListeners(50);let i={phase:"stopped",managed:!1,pid:null,startedAt:null,reachable:!1,health:null,qr:null,qrNote:null,qrVersion:0,qrCount:0,qrUpdatedAt:null,lastError:null,restarts:0},o=null,a=!1,l=null,d=0,c=null,u,p=0,h=[],f=[],g=path.join(r.appDir,"wa.config.mjs"),$=/\x1b\[[0-9;?]*[ -/]*[@-~]/g;function w(){return{baseUrl:r.baseUrl,port:r.port,sessionId:r.sessionId,cmd:process.env.OPENWA_CMD||"npx",cmdArgs:(process.env.OPENWA_CMD_ARGS||"@open-wa/wa-automate").split(/\s+/).filter(Boolean),workdir:path.resolve(r.workdir),autoRestart:config.bool("AUTO_RESTART"),pollMs:Number(process.env.HEALTH_POLL_MS)||2e3,stopOnExit:config.bool("OPENWA_STOP_ON_EXIT")}}function m(e,t){let r={ts:new Date().toISOString(),stream:e,line:t.slice(0,600)};if(h.push(r),h.length>600&&h.shift(),"err"===e&&(f.push(r.line),f.length>5&&f.shift()),n.emit("log",r),/logged out|logout|unpaired|session (is )?(invalid|expired)|conflict|auth(entication)? failure/i.test(t)){let i=Date.now();i-p>1e4&&(p=i,s.add("session_event","Server reported: "+t.trim().slice(0,200),{level:"warn"}))}}function S(e){let t="";return r=>{t+=r.toString("utf8").replace($,"");let s=t.split(/\r?\n/);for(let n of(t=s.pop(),s))""!==n.trim()&&m(e,n)}}async function y(e,t){let r=new AbortController,s=setTimeout(()=>r.abort(),t);try{return await fetch(e,{signal:r.signal})}finally{clearTimeout(s)}}async function E(e){if(e.startsWith("data:image"))return{url:e};if(/^iVBOR/.test(e))return{url:"data:image/png;base64,"+e};if(void 0===u)try{u=require("qrcode")}catch{u=null}if(!u)return{url:null,note:'A QR code is available but the "qrcode" package is not installed. Run: npm install   (or scan the QR printed in the Console tab).'};try{return{url:await u.toDataURL(e,{margin:2,width:320})}}catch(t){return{url:null,note:"Could not render QR: "+t.message}}}function A(e,t){let r=i.phase;r!==e&&(i.phase=e,"waiting_qr"===e?(("ready"===r||"disconnected"===r)&&s.add("session_expired","Session expired or logged out - new QR login required",{level:"warn"}),s.add("qr_required","QR code ready - scan it from WhatsApp > Linked devices")):"ready"===e?(s.add("waiting_qr"===r?"login_success":"session_restored","waiting_qr"===r?"WhatsApp linked successfully via QR code":"Saved session restored - WhatsApp ready (no QR needed)",{level:"success"}),i.restarts=0):"disconnected"===e?s.add("session_lost","Connection to WhatsApp lost while the Server is still running",{level:"warn"}):"crashed"===e&&s.add("process_crashed",t||"The Server stopped unexpectedly",{level:"error"}),n.emit("state",v()))}async function O(){var e,t,s;let l=!1,u=null;try{let p=await y(r.baseUrl+"/health",3e3),h=await p.text();try{u=JSON.parse(h)}catch{u={raw:h.slice(0,300)}}l=!0}catch{l=!1}if(l)d=0;else if(++d<2&&i.reachable)return;i.reachable=l,i.health=l?function e(t,r=0){if(Array.isArray(t))return t.map(t=>e(t,r+1));if(!t||"object"!=typeof t||r>6)return t;let s={};for(let[n,i]of Object.entries(t))s[n]="string"==typeof i&&/qr/i.test(n)&&i.length>20?"[QR omitted]":e(i,r+1);return s}(u):null;let f=!!(u&&!0===u.connected&&(!u.session||!0===u.session.ready)),g=l&&!f?function e(t,r=0){if(!t||"object"!=typeof t||r>4)return null;for(let[s,n]of Object.entries(t)){if("string"==typeof n&&/qr/i.test(s)&&n.length>20)return n;if(n&&"object"==typeof n){let i=e(n,r+1);if(i)return i}}return null}(u):null;if(g){if(g!==c){c=g;let{url:$,note:w}=await E(g);i.qr=$,i.qrNote=w||null,i.qrVersion++,i.qrCount++,i.qrUpdatedAt=new Date().toISOString()}}else(i.qr||c)&&(c=null,i.qr=null,i.qrNote=null,i.qrVersion++);let m=(e=l,t=f,s=!!g,a&&o?"stopping":e?t?"ready":s?"waiting_qr":"ready"===i.phase||"disconnected"===i.phase?"disconnected":"connecting":o?"starting":"crashed"===i.phase?"crashed":"stopped");m!==i.phase?A(m):n.emit("state",v())}function v(){let e=w();return{phase:i.phase,managed:i.managed,pid:i.pid,startedAt:i.startedAt,reachable:i.reachable,hasQr:!!i.qr,qrNote:i.qrNote,qrVersion:i.qrVersion,qrCount:i.qrCount,qrUpdatedAt:i.qrUpdatedAt,lastError:i.lastError,restarts:i.restarts,health:i.health,sessionId:e.sessionId,baseUrl:e.baseUrl,workdir:e.workdir,autoRestart:e.autoRestart}}let q=()=>({qr:i.qr,version:i.qrVersion,updatedAt:i.qrUpdatedAt,note:i.qrNote}),b=(e=300)=>h.slice(-e),k=e=>/[\s&|<>^()"]/.test(e)?`"${e.replace(/"/g,'\\"')}"`:e;async function R(t="system"){if(o)return{ok:!1,error:`The Server is already running (pid ${o.pid}).`};let l=r.setupStatus();if(!l.ready)return{ok:!1,error:"Setup needed: "+l.missing.map(e=>e.label).join(", ")+". Open the Settings tab.",needsSetup:!0};if(!fs.existsSync(g))return{ok:!1,error:"wa.config.mjs is missing from the project folder."};let d=w();try{return await y(d.baseUrl+"/health",1500),{ok:!1,error:`Something is already answering at ${d.baseUrl}/health (started outside the Dashboard). Stop it first, or just use it.`}}catch{}fs.mkdirSync(d.workdir,{recursive:!0});let u=[...d.cmdArgs,"--config",g],p=function e(t){let s={...process.env};return delete s.PANEL_PASSWORD,delete s.PANEL_USER,Object.assign(s,{OPENWA_API_KEY:r.apiKey,OPENWA_SESSION_ID:t.sessionId,OPENWA_PORT:String(t.port),OPENWA_BIND_HOST:config.get("OPENWA_BIND_HOST"),OPENWA_DASHBOARD:r.isMain&&config.bool("OPENWA_DASHBOARD")?"true":"false",OPENWA_DASHBOARD_PORT:config.get("OPENWA_DASHBOARD_PORT"),WEBHOOK_ENABLED:config.bool("WEBHOOK_ENABLED")?"true":"false",WEBHOOK_SECRET:r.secret,WEBHOOK_EVENTS:config.get("WEBHOOK_EVENTS"),WEBHOOK_URL:r.webhookTargetUrl(),WA_LICENSE_KEY:r.licenseKey||"",BROWSERLESS_TOKEN:process.env.BROWSERLESS_TOKEN||"",BROWSERLESS_HOST:process.env.BROWSERLESS_HOST||"production-sfo.browserless.io"}),s}(d);a=!1;try{if("win32"===process.platform){let h=[d.cmd,...u].map(k).join(" ");o=e(process.env.ComSpec||"cmd.exe",["/d","/s","/c",`"${h}"`],{cwd:d.workdir,env:p,windowsHide:!0,windowsVerbatimArguments:!0,stdio:["ignore","pipe","pipe"]})}else o=e(d.cmd,u,{cwd:d.workdir,env:p,detached:!0,stdio:["ignore","pipe","pipe"]})}catch($){return o=null,{ok:!1,error:"Could not start the Server: "+$.message}}let E=o;return Object.assign(i,{managed:!0,pid:o.pid,startedAt:new Date().toISOString(),lastError:null,qr:null,phase:"starting"}),c=null,f=[],o.stdout.on("data",S("out")),o.stderr.on("data",S("err")),s.add("process_start",`Server started (session "${d.sessionId}", pid ${o.pid})`,{by:t}),m("sys",`--- starting: ${d.cmd} ${u.join(" ")}   (work folder: ${d.workdir})`),o.on("error",e=>{i.lastError=e.message,m("sys","spawn error: "+e.message)}),o.on("exit",(e,t)=>{if(o!==E)return;let r=a;if(o=null,Object.assign(i,{pid:null,managed:!1,startedAt:null,reachable:!1}),m("sys",`--- process exited (code ${e}, signal ${t})`),s.add("process_exit",`Server exited (code ${e??"-"}, signal ${t??"-"})`,{level:r?"info":"error"}),r)a=!1,Object.assign(i,{phase:"stopped",qr:null}),c=null,i.qrVersion++,n.emit("state",v());else{let l=f.filter(e=>e.trim()).slice(-2).join(" / ");i.lastError=`Exited with code ${e??"-"}.`+(l?` Last message: "${l.slice(0,300)}"`:" See the Console tab."),i.phase="stopped",A("crashed",`The Server stopped unexpectedly (code ${e??"-"})`),function e(){if(!w().autoRestart||i.restarts>=5)return;let t=3e3*Math.pow(2,i.restarts);i.restarts++,s.add("auto_restart",`Auto-restart #${i.restarts} in ${Math.round(t/1e3)}s`,{level:"warn"}),setTimeout(()=>{o||R("auto-restart")},t).unref()}()}}),n.emit("state",v()),{ok:!0,pid:o.pid}}function N(t="system"){return new Promise(r=>{if(!o)return r({ok:!1,error:i.reachable?"The Server was not started by this Dashboard, so it cannot be stopped from here.":"The Server is not running."});let l=o;a=!0,i.phase="stopping",n.emit("state",v()),s.add("process_stop","Stop requested",{by:t}),l.once("exit",()=>setTimeout(()=>r({ok:!0}),50)),function t(r){if("win32"===process.platform)e("taskkill",["/pid",String(r),"/T","/F"],{windowsHide:!0,stdio:"ignore"});else{try{process.kill(-r,"SIGTERM")}catch{try{process.kill(r,"SIGTERM")}catch{}}setTimeout(()=>{try{process.kill(-r,"SIGKILL")}catch{}},8e3).unref()}}(l.pid),setTimeout(()=>r({ok:!o,error:o?"The Server did not exit in time.":void 0}),12e3).unref()})}async function W(e="system"){if(o){let t=await N(e);if(!t.ok)return t}return R(e)}async function T(e="system",t=!0){let r=w();if(o){let n=await N(e);if(!n.ok)return n}else if(i.reachable)return{ok:!1,error:"The Server is running outside this Dashboard. Stop it first, then reset the login."};let a=[];for(let l of[`${r.sessionId}.data.json`,`_IGNORE_${r.sessionId}`]){let d=path.resolve(r.workdir,l);if(d.startsWith(r.workdir+path.sep)&&fs.existsSync(d))try{fs.rmSync(d,{recursive:!0,force:!0}),a.push(l)}catch(c){m("sys","could not delete "+l+": "+c.message)}}return(s.add("session_reset",a.length?`Login files removed (${a.join(", ")}) - next start needs a QR scan`:"Reset requested - no saved login files were found in the work folder",{by:e,level:"warn"}),t)?{...await R(e),removed:a}:{ok:!0,removed:a}}async function x(){clearTimeout(l),o&&w().stopOnExit&&(s.add("process_stop","Dashboard is shutting down - stopping the Server",{by:"dashboard"}),await N("dashboard"))}return{bus:n,init:function e(){!function e(){clearTimeout(l);let t=w();(l=setTimeout(async()=>{try{await O()}catch{}e()},"stopped"===i.phase?Math.max(t.pollMs,4e3):t.pollMs)).unref&&l.unref()}(),O().catch(()=>{})},shutdown:x,start:R,stop:N,restart:W,resetSession:T,snapshot:v,getQr:q,getLogs:b,cfg:w}};
+'use strict';
+/**
+ * manager.js - DigiCN WACP Server manager: starts/stops OpenWA and tracks WhatsApp login state.
+ *
+ * OpenWA is started with:  npx @open-wa/wa-automate --config wa.config.mjs
+ * All values reach wa.config.mjs through environment variables built from .env (see config.js),
+ * so secrets never appear on the command line.
+ *
+ * State comes from OpenWA's public GET /health (connected + session.ready) plus the process we spawned.
+ * Phases: stopped | starting | connecting | waiting_qr | ready | disconnected | crashed | stopping
+ */
+const { spawn } = require('child_process');
+const EventEmitter = require('events');
+const fs = require('fs');
+const path = require('path');
+const config = require('./config');
+
+module.exports = function create(ctx) {
+  const activity = ctx.activity;
+
+  const bus = new EventEmitter();
+  bus.setMaxListeners(50);
+
+  const state = {
+    phase: 'stopped', managed: false, pid: null, startedAt: null, reachable: false, health: null,
+    qr: null, qrNote: null, qrVersion: 0, qrCount: 0, qrUpdatedAt: null, lastError: null, restarts: 0,
+  };
+
+  let child = null;
+  let stoppingByUser = false;
+  let pollTimer = null;
+  let failStreak = 0;
+  let lastRawQr = null;
+  let qrLib;
+  let hintAt = 0;
+  const logBuffer = [];
+  const LOG_MAX = 600;
+  let lastErrLines = [];
+  const CONFIG_FILE = path.join(ctx.appDir, 'wa.config.mjs');
+  const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
+
+  // ------------------------------------------------------------------ config ----
+  function cfg() {
+    return {
+      baseUrl: ctx.baseUrl,
+      port: ctx.port,
+      sessionId: ctx.sessionId,
+      cmd: process.env.OPENWA_CMD || 'npx',
+      cmdArgs: (process.env.OPENWA_CMD_ARGS || '@open-wa/wa-automate').split(/\s+/).filter(Boolean),
+      workdir: path.resolve(ctx.workdir),
+      autoRestart: config.bool('AUTO_RESTART'),
+      pollMs: Number(process.env.HEALTH_POLL_MS) || 2000,
+      stopOnExit: config.bool('OPENWA_STOP_ON_EXIT'),
+    };
+  }
+
+  /** Environment for the Server process: .env values only, never the Dashboard login. */
+  function childEnv(c) {
+    const env = { ...process.env };
+    delete env.PANEL_PASSWORD;
+    delete env.PANEL_USER;
+    Object.assign(env, {
+      OPENWA_API_KEY: ctx.apiKey,
+      OPENWA_SESSION_ID: c.sessionId,
+      OPENWA_PORT: String(c.port),
+      OPENWA_BIND_HOST: config.get('OPENWA_BIND_HOST'),
+      OPENWA_DASHBOARD: ctx.isMain && config.bool('OPENWA_DASHBOARD') ? 'true' : 'false',
+      OPENWA_DASHBOARD_PORT: config.get('OPENWA_DASHBOARD_PORT'),
+      WEBHOOK_ENABLED: config.bool('WEBHOOK_ENABLED') ? 'true' : 'false',
+      WEBHOOK_SECRET: ctx.secret,
+      WEBHOOK_EVENTS: config.get('WEBHOOK_EVENTS'),
+      WEBHOOK_URL: ctx.webhookTargetUrl(),
+      WA_LICENSE_KEY: ctx.licenseKey || '',
+    });
+    return env;
+  }
+
+  // --------------------------------------------------------------- utilities ----
+  function pushLog(stream, line) {
+    const entry = { ts: new Date().toISOString(), stream, line: line.slice(0, 600) };
+    logBuffer.push(entry);
+    if (logBuffer.length > LOG_MAX) logBuffer.shift();
+    if (stream === 'err') { lastErrLines.push(entry.line); if (lastErrLines.length > 5) lastErrLines.shift(); }
+    bus.emit('log', entry);
+    if (/logged out|logout|unpaired|session (is )?(invalid|expired)|conflict|auth(entication)? failure/i.test(line)) {
+      const now = Date.now();
+      if (now - hintAt > 10000) {
+        hintAt = now;
+        activity.add('session_event', 'Server reported: ' + line.trim().slice(0, 200), { level: 'warn' });
+      }
+    }
+  }
+
+  function makeLineReader(stream) {
+    let rest = '';
+    return (chunk) => {
+      rest += chunk.toString('utf8').replace(ANSI, '');
+      const parts = rest.split(/\r?\n/);
+      rest = parts.pop();
+      for (const p of parts) if (p.trim() !== '') pushLog(stream, p);
+    };
+  }
+
+  async function fetchT(url, ms) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), ms);
+    try { return await fetch(url, { signal: ctl.signal }); } finally { clearTimeout(t); }
+  }
+
+  function findQrString(obj, depth = 0) {
+    if (!obj || typeof obj !== 'object' || depth > 4) return null;
+    for (const [k, v] of Object.entries(obj)) {
+      if (typeof v === 'string' && /qr/i.test(k) && v.length > 20) return v;
+      if (v && typeof v === 'object') { const f = findQrString(v, depth + 1); if (f) return f; }
+    }
+    return null;
+  }
+
+  function stripQr(obj, depth = 0) {
+    if (Array.isArray(obj)) return obj.map((v) => stripQr(v, depth + 1));
+    if (!obj || typeof obj !== 'object' || depth > 6) return obj;
+    const out = {};
+    for (const [k, v] of Object.entries(obj)) {
+      out[k] = typeof v === 'string' && /qr/i.test(k) && v.length > 20 ? '[QR omitted]' : stripQr(v, depth + 1);
+    }
+    return out;
+  }
+
+  async function qrToDataUrl(raw) {
+    if (raw.startsWith('data:image')) return { url: raw };
+    if (/^iVBOR/.test(raw)) return { url: 'data:image/png;base64,' + raw };
+    if (qrLib === undefined) { try { qrLib = require('qrcode'); } catch { qrLib = null; } }
+    if (!qrLib) return { url: null, note: 'A QR code is available but the "qrcode" package is not installed. Run: npm install   (or scan the QR printed in the Console tab).' };
+    try { return { url: await qrLib.toDataURL(raw, { margin: 2, width: 320 }) }; } catch (e) { return { url: null, note: 'Could not render QR: ' + e.message }; }
+  }
+
+  // ----------------------------------------------------------- phase handling ----
+  function setPhase(next, detail) {
+    const prev = state.phase;
+    if (prev === next) return;
+    state.phase = next;
+    if (next === 'waiting_qr') {
+      if (prev === 'ready' || prev === 'disconnected') activity.add('session_expired', 'Session expired or logged out - new QR login required', { level: 'warn' });
+      activity.add('qr_required', 'QR code ready - scan it from WhatsApp > Linked devices');
+    } else if (next === 'ready') {
+      activity.add(prev === 'waiting_qr' ? 'login_success' : 'session_restored',
+        prev === 'waiting_qr' ? 'WhatsApp linked successfully via QR code' : 'Saved session restored - WhatsApp ready (no QR needed)', { level: 'success' });
+      state.restarts = 0;
+    } else if (next === 'disconnected') {
+      activity.add('session_lost', 'Connection to WhatsApp lost while the Server is still running', { level: 'warn' });
+    } else if (next === 'crashed') {
+      activity.add('process_crashed', detail || 'The Server stopped unexpectedly', { level: 'error' });
+    }
+    bus.emit('state', snapshot());
+  }
+
+  function computePhase(reachable, ready, hasQr) {
+    if (stoppingByUser && child) return 'stopping';
+    if (!reachable) {
+      if (child) return 'starting';
+      return state.phase === 'crashed' ? 'crashed' : 'stopped';
+    }
+    if (ready) return 'ready';
+    if (hasQr) return 'waiting_qr';
+    return state.phase === 'ready' || state.phase === 'disconnected' ? 'disconnected' : 'connecting';
+  }
+
+  async function pollOnce() {
+    let reachable = false;
+    let health = null;
+    try {
+      const res = await fetchT(ctx.baseUrl + '/health', 3000);
+      const txt = await res.text();
+      try { health = JSON.parse(txt); } catch { health = { raw: txt.slice(0, 300) }; }
+      reachable = true;
+    } catch { reachable = false; }
+
+    if (!reachable) {
+      failStreak++;
+      if (failStreak < 2 && state.reachable) return; // tolerate one missed poll
+    } else failStreak = 0;
+
+    state.reachable = reachable;
+    state.health = reachable ? stripQr(health) : null;
+
+    const ready = !!(health && health.connected === true && (!health.session || health.session.ready === true));
+    const rawQr = reachable && !ready ? findQrString(health) : null;
+
+    if (rawQr) {
+      if (rawQr !== lastRawQr) {
+        lastRawQr = rawQr;
+        const { url, note } = await qrToDataUrl(rawQr);
+        state.qr = url; state.qrNote = note || null; state.qrVersion++; state.qrCount++; state.qrUpdatedAt = new Date().toISOString();
+      }
+    } else if (state.qr || lastRawQr) {
+      lastRawQr = null; state.qr = null; state.qrNote = null; state.qrVersion++;
+    }
+
+    const phase = computePhase(reachable, ready, !!rawQr);
+    if (phase !== state.phase) setPhase(phase); else bus.emit('state', snapshot());
+  }
+
+  function schedulePoll() {
+    clearTimeout(pollTimer);
+    const c = cfg();
+    pollTimer = setTimeout(async () => {
+      try { await pollOnce(); } catch { /* keep polling */ }
+      schedulePoll();
+    }, state.phase === 'stopped' ? Math.max(c.pollMs, 4000) : c.pollMs);
+    if (pollTimer.unref) pollTimer.unref();
+  }
+
+  // ------------------------------------------------------------ public status ----
+  function snapshot() {
+    const c = cfg();
+    return {
+      phase: state.phase, managed: state.managed, pid: state.pid, startedAt: state.startedAt,
+      reachable: state.reachable, hasQr: !!state.qr, qrNote: state.qrNote, qrVersion: state.qrVersion,
+      qrCount: state.qrCount, qrUpdatedAt: state.qrUpdatedAt, lastError: state.lastError, restarts: state.restarts,
+      health: state.health, sessionId: c.sessionId, baseUrl: c.baseUrl, workdir: c.workdir, autoRestart: c.autoRestart,
+    };
+  }
+  const getQr = () => ({ qr: state.qr, version: state.qrVersion, updatedAt: state.qrUpdatedAt, note: state.qrNote });
+  const getLogs = (limit = 300) => logBuffer.slice(-limit);
+
+  // ----------------------------------------------------------------- actions ----
+  function killTree(pid) {
+    if (process.platform === 'win32') {
+      spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    } else {
+      try { process.kill(-pid, 'SIGTERM'); } catch { try { process.kill(pid, 'SIGTERM'); } catch { /* gone */ } }
+      setTimeout(() => { try { process.kill(-pid, 'SIGKILL'); } catch { /* already gone */ } }, 8000).unref();
+    }
+  }
+
+  const winQuote = (a) => (/[\s&|<>^()"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a);
+
+  async function start(by = 'system') {
+    if (child) return { ok: false, error: `The Server is already running (pid ${child.pid}).` };
+    const setup = ctx.setupStatus();
+    if (!setup.ready) return { ok: false, error: 'Setup needed: ' + setup.missing.map((m) => m.label).join(', ') + '. Open the Settings tab.', needsSetup: true };
+    if (!fs.existsSync(CONFIG_FILE)) return { ok: false, error: 'wa.config.mjs is missing from the project folder.' };
+
+    const c = cfg();
+    try {
+      await fetchT(c.baseUrl + '/health', 1500);
+      return { ok: false, error: `Something is already answering at ${c.baseUrl}/health (started outside the Dashboard). Stop it first, or just use it.` };
+    } catch { /* nothing listening - good */ }
+
+    fs.mkdirSync(c.workdir, { recursive: true });
+    const args = [...c.cmdArgs, '--config', CONFIG_FILE];
+    // const args = [...c.cmdArgs, '--config', CONFIG_FILE, '--use-chrome'];
+    const env = childEnv(c);
+
+    stoppingByUser = false;
+    try {
+      if (process.platform === 'win32') {
+        const line = [c.cmd, ...args].map(winQuote).join(' ');
+        child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], {
+          cwd: c.workdir, env, windowsHide: true, windowsVerbatimArguments: true, stdio: ['ignore', 'pipe', 'pipe'],
+        });
+      } else {
+        child = spawn(c.cmd, args, { cwd: c.workdir, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      }
+    } catch (e) {
+      child = null;
+      return { ok: false, error: 'Could not start the Server: ' + e.message };
+    }
+
+    const thisChild = child;
+    Object.assign(state, { managed: true, pid: child.pid, startedAt: new Date().toISOString(), lastError: null, qr: null, phase: 'starting' });
+    lastRawQr = null;
+    lastErrLines = [];
+    child.stdout.on('data', makeLineReader('out'));
+    child.stderr.on('data', makeLineReader('err'));
+    activity.add('process_start', `Server started (session "${c.sessionId}", pid ${child.pid})`, { by });
+    pushLog('sys', `--- starting: ${c.cmd} ${args.join(' ')}   (work folder: ${c.workdir})`);
+
+    child.on('error', (err) => { state.lastError = err.message; pushLog('sys', 'spawn error: ' + err.message); });
+    child.on('exit', (code, signal) => {
+      if (child !== thisChild) return;
+      const expected = stoppingByUser;
+      child = null;
+      Object.assign(state, { pid: null, managed: false, startedAt: null, reachable: false });
+      pushLog('sys', `--- process exited (code ${code}, signal ${signal})`);
+      activity.add('process_exit', `Server exited (code ${code ?? '-'}, signal ${signal ?? '-'})`, { level: expected ? 'info' : 'error' });
+      if (expected) {
+        stoppingByUser = false;
+        Object.assign(state, { phase: 'stopped', qr: null });
+        lastRawQr = null; state.qrVersion++;
+        bus.emit('state', snapshot());
+      } else {
+        // the last lines the Server itself printed to its error stream are usually the real reason - show them
+        // directly in the Dashboard's error banner, not just "see the Console tab", since that is the whole point
+        const clue = lastErrLines.filter((l) => l.trim()).slice(-2).join(' / ');
+        state.lastError = `Exited with code ${code ?? '-'}.` + (clue ? ` Last message: "${clue.slice(0, 300)}"` : ' See the Console tab.');
+        state.phase = 'stopped';
+        setPhase('crashed', `The Server stopped unexpectedly (code ${code ?? '-'})`);
+        maybeAutoRestart();
+      }
+    });
+
+    bus.emit('state', snapshot());
+    return { ok: true, pid: child.pid };
+  }
+
+  function maybeAutoRestart() {
+    if (!cfg().autoRestart || state.restarts >= 5) return;
+    const delay = 3000 * Math.pow(2, state.restarts);
+    state.restarts++;
+    activity.add('auto_restart', `Auto-restart #${state.restarts} in ${Math.round(delay / 1000)}s`, { level: 'warn' });
+    setTimeout(() => { if (!child) start('auto-restart'); }, delay).unref();
+  }
+
+  function stop(by = 'system') {
+    return new Promise((resolve) => {
+      if (!child) return resolve({ ok: false, error: state.reachable ? 'The Server was not started by this Dashboard, so it cannot be stopped from here.' : 'The Server is not running.' });
+      const target = child;
+      stoppingByUser = true;
+      state.phase = 'stopping';
+      bus.emit('state', snapshot());
+      activity.add('process_stop', 'Stop requested', { by });
+      target.once('exit', () => setTimeout(() => resolve({ ok: true }), 50));
+      killTree(target.pid);
+      setTimeout(() => resolve({ ok: !child, error: child ? 'The Server did not exit in time.' : undefined }), 12000).unref();
+    });
+  }
+
+  async function restart(by = 'system') {
+    if (child) { const r = await stop(by); if (!r.ok) return r; }
+    return start(by);
+  }
+
+  /** Delete this session's saved login files so the next start shows a fresh QR. */
+  async function resetSession(by = 'system', startAfter = true) {
+    const c = cfg();
+    if (child) { const r = await stop(by); if (!r.ok) return r; }
+    else if (state.reachable) return { ok: false, error: 'The Server is running outside this Dashboard. Stop it first, then reset the login.' };
+
+    const removed = [];
+    for (const n of [`${c.sessionId}.data.json`, `_IGNORE_${c.sessionId}`]) {
+      const p = path.resolve(c.workdir, n);
+      if (!p.startsWith(c.workdir + path.sep)) continue;
+      if (fs.existsSync(p)) {
+        try { fs.rmSync(p, { recursive: true, force: true }); removed.push(n); } catch (e) { pushLog('sys', 'could not delete ' + n + ': ' + e.message); }
+      }
+    }
+    activity.add('session_reset', removed.length ? `Login files removed (${removed.join(', ')}) - next start needs a QR scan` : 'Reset requested - no saved login files were found in the work folder', { by, level: 'warn' });
+    if (startAfter) return { ...(await start(by)), removed };
+    return { ok: true, removed };
+  }
+
+  function init() {
+    schedulePoll();
+    pollOnce().catch(() => {});
+  }
+
+  async function shutdown() {
+    clearTimeout(pollTimer);
+    if (child && cfg().stopOnExit) {
+      activity.add('process_stop', 'Dashboard is shutting down - stopping the Server', { by: 'dashboard' });
+      await stop('dashboard');
+    }
+  }
+
+  return { bus, init, shutdown, start, stop, restart, resetSession, snapshot, getQr, getLogs, cfg };
+};
