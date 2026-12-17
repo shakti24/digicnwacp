@@ -21,6 +21,11 @@ module.exports = function create(ctx) {
   const bus = new EventEmitter();
   bus.setMaxListeners(50);
 
+  console.log(
+    'Browserless endpoint configured:',
+    !!env.WA_BROWSER_WS_ENDPOINT
+  );
+
   const state = {
     phase: 'stopped', managed: false, pid: null, startedAt: null, reachable: false, health: null,
     qr: null, qrNote: null, qrVersion: 0, qrCount: 0, qrUpdatedAt: null, lastError: null, restarts: 0,
