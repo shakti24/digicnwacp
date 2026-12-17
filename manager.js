@@ -15,10 +15,6 @@ const fs = require('fs');
 const path = require('path');
 const config = require('./config');
 
-const packagePath = require.resolve('@open-wa/wa-automate/package.json', {
-  paths: [c.workdir]
-});
-
 console.log('[OPENWA PACKAGE]', packagePath);
 
 module.exports = function create(ctx) {
