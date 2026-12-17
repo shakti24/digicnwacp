@@ -8,7 +8,11 @@
     "node": ">=18"
   },
   "scripts": {
-    "start": "node app.js"
+    "start": "node app.js",
+    "test": "node --test tests/phone.test.js tests/chats.test.js && node tests/e2e.js"
+  },
+  "dependencies": {
+    "puppeteer-core": "^23.0.0"
   },
   "optionalDependencies": {
     "qrcode": "^1.5.4"
