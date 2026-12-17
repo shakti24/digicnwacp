@@ -1,736 +1,404 @@
-'use strict';
+// Puppeteer / Chrome diagnostic server
+// Mimics what openwa does: launch Chrome -> open WhatsApp Web -> wait for the QR code.
+// Every step is logged with a pass/fail so you can see exactly where it breaks.
+//
+//   npm start                -> web UI at http://localhost:3000
+//   node server.js --once    -> run the diagnostics once in the terminal (good for SSH)
+//
+// Env vars: PORT, CHROME_PATH, HEADLESS=false, CHROME_ARGS="--flag1 --flag2"
 
 const http = require('http');
-const os = require('os');
 const fs = require('fs');
 const path = require('path');
-const { execFile } = require('child_process');
+const os = require('os');
+const { execSync } = require('child_process');
 const puppeteer = require('puppeteer');
 
-// Hostinger / Passenger / Node.js app hosting normally supplies PORT.
-const PORT = Number(process.env.PORT || process.env.APP_PORT || 3000);
-const HOST = process.env.HOST || '0.0.0.0';
-const CHROME_PATH = process.env.CHROME_PATH || '';
-const HEADLESS = process.env.HEADLESS !== 'false';
-const LOG_PATH = path.join(__dirname, 'chrome-test.log');
-const NAVIGATION_TIMEOUT = Number(process.env.NAVIGATION_TIMEOUT || 90000);
-const QR_WAIT_SECONDS = Number(process.env.QR_WAIT_SECONDS || 120);
-const SYSTEM_CACHE_MS = Number(process.env.SYSTEM_CACHE_MS || 30000);
+const PORT = process.env.PORT || 3000;
+const LOG_FILE = 'debug.log';
+const UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 
-let browser = null;
-let page = null;
-let state = 'stopped';
-let lastError = '';
-let startedAt = null;
-let lastTitle = '';
-let qrDetected = false;
-let sessionCounter = 0;
-let activeSessionId = 0;
+const CHROME_ARGS = [
+  '--no-sandbox',
+  '--disable-setuid-sandbox',
+  '--disable-dev-shm-usage', // use /tmp instead of /dev/shm (common fix on small servers/docker)
+  '--disable-gpu',
+  ...(process.env.CHROME_ARGS ? process.env.CHROME_ARGS.split(' ').filter(Boolean) : []),
+];
 
-let startPromise = null;
-let stopPromise = null;
-let screenshotInFlight = false;
-let shuttingDown = false;
+const isLinux = process.platform === 'linux';
+const mb = (bytes) => Math.round(bytes / 1024 / 1024);
 
-let cachedSystemInfo = null;
-let cachedSystemAt = 0;
-let systemRefreshPromise = null;
-
-const logs = [];
-
-function log(level, message) {
-  const entry = { time: new Date().toISOString(), level, message: String(message) };
-  logs.push(entry);
-  if (logs.length > 300) logs.shift();
-  const line = `[${entry.time}] [${level}] ${entry.message}`;
-  console.log(line);
+function sh(cmd) {
   try {
-    fs.appendFileSync(LOG_PATH, line + '\n');
-  } catch (_) {}
-}
-
-function execFileAsync(command, args, timeoutMs = 10000) {
-  return new Promise(resolve => {
-    try {
-      execFile(
-        command,
-        args,
-        { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 1024 * 1024 },
-        (err, stdout, stderr) => {
-          if (err) {
-            const detail = (stderr || err.message || err).toString().trim();
-            return resolve(`ERROR: ${detail}`);
-          }
-          resolve(String(stdout || '').trim());
-        }
-      );
-    } catch (e) {
-      resolve(`ERROR: ${(e && e.message) || String(e)}`);
-    }
-  });
-}
-
-function chromeExecutable() {
-  const fallback = path.join(
-    __dirname,
-    '.cache/puppeteer/chrome/linux-158.0.8127.88/chrome-linux64/chrome'
-  );
-  if (CHROME_PATH) return CHROME_PATH;
-  if (fs.existsSync(fallback)) return fallback;
-  try {
-    return puppeteer.executablePath();
-  } catch (_) {
-    return fallback;
-  }
-}
-
-function parseMissingSoFromLdd(lddOutput) {
-  const missingLines = String(lddOutput || '')
-    .split('\n')
-    .map(line => line.trim())
-    .filter(line => line.includes('not found'));
-
-  const missingSoSet = new Set();
-  for (const line of missingLines) {
-    const beforeArrow = line.split('=>')[0].trim();
-    const token = beforeArrow.split(/\s+/).pop() || line;
-    if (token) {
-      missingSoSet.add(token);
-    }
-  }
-
-  const missingSoFiles = Array.from(missingSoSet);
-  return {
-    missingSoFiles,
-    missingLines,
-    summary: missingSoFiles.length
-      ? missingSoFiles.join(', ')
-      : 'No missing libraries reported by ldd'
-  };
-}
-
-function baseSystemInfo(exe, exists) {
-  return {
-    platform: `${os.type()} ${os.release()} ${os.arch()}`,
-    node: process.version,
-    cpuCores: os.cpus().length,
-    totalRamMB: Math.round(os.totalmem() / 1048576),
-    freeRamMB: Math.round(os.freemem() / 1048576),
-    home: process.env.HOME || '',
-    workingDirectory: process.cwd(),
-    chromePath: exe,
-    chromeExists: exists,
-    chromeVersion: exists
-      ? (cachedSystemInfo && cachedSystemInfo.chromePath === exe && cachedSystemInfo.chromeVersion) || 'Checking...'
-      : 'Not available',
-    missingSoFiles:
-      exists && cachedSystemInfo && cachedSystemInfo.chromePath === exe
-        ? cachedSystemInfo.missingSoFiles
-        : [],
-    missingLibraries: exists
-      ? (cachedSystemInfo && cachedSystemInfo.chromePath === exe && cachedSystemInfo.missingLibraries) || 'Checking...'
-      : 'Not checked'
-  };
-}
-
-async function refreshSystemInfoNow() {
-  const exe = chromeExecutable();
-  const exists = Boolean(exe) && fs.existsSync(exe);
-  let missingSoFiles = [];
-  let missingLibraries = 'Not checked';
-  let chromeVersion = 'Not available';
-
-  if (exists) {
-    chromeVersion = await execFileAsync(exe, ['--version'], 10000);
-    if (process.platform === 'linux') {
-      const lddOut = await execFileAsync('ldd', [exe], 15000);
-      if (lddOut.startsWith('ERROR:')) {
-        missingLibraries = lddOut;
-      } else {
-        const parsed = parseMissingSoFromLdd(lddOut);
-        missingSoFiles = parsed.missingSoFiles;
-        missingLibraries = parsed.summary;
-      }
-    }
-  }
-
-  cachedSystemInfo = {
-    platform: `${os.type()} ${os.release()} ${os.arch()}`,
-    node: process.version,
-    cpuCores: os.cpus().length,
-    totalRamMB: Math.round(os.totalmem() / 1048576),
-    freeRamMB: Math.round(os.freemem() / 1048576),
-    home: process.env.HOME || '',
-    workingDirectory: process.cwd(),
-    chromePath: exe,
-    chromeExists: exists,
-    chromeVersion,
-    missingSoFiles,
-    missingLibraries
-  };
-  cachedSystemAt = Date.now();
-  return cachedSystemInfo;
-}
-
-function getSystemInfoSnapshot() {
-  const exe = chromeExecutable();
-  const exists = Boolean(exe) && fs.existsSync(exe);
-  const now = Date.now();
-
-  if (
-    !cachedSystemInfo ||
-    cachedSystemInfo.chromePath !== exe ||
-    now - cachedSystemAt > SYSTEM_CACHE_MS
-  ) {
-    if (!systemRefreshPromise) {
-      systemRefreshPromise = refreshSystemInfoNow().finally(() => {
-        systemRefreshPromise = null;
-      });
-    }
-  }
-
-  if (!cachedSystemInfo || cachedSystemInfo.chromePath !== exe) {
-    return baseSystemInfo(exe, exists);
-  }
-
-  return {
-    ...cachedSystemInfo,
-    chromeExists: exists,
-    freeRamMB: Math.round(os.freemem() / 1048576),
-    totalRamMB: Math.round(os.totalmem() / 1048576)
-  };
-}
-
-function publicStatus() {
-  return {
-    state,
-    lastError,
-    startedAt,
-    lastTitle,
-    qrDetected,
-    browserConnected: Boolean(browser && browser.connected),
-    system: getSystemInfoSnapshot(),
-    recentLogs: logs.slice(-80)
-  };
-}
-
-async function closeBrowserInstance(instance) {
-  if (!instance) return;
-  try {
-    await instance.close();
+    return execSync(cmd, { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   } catch (e) {
-    log('WARN', `Error while closing Chrome: ${e && e.message ? e.message : e}`);
+    return 'ERR: ' + String(e.stderr || e.message).trim();
   }
 }
 
-function watchForQr(targetPage, sessionId) {
-  if (!targetPage || targetPage.isClosed()) return;
-  const timeoutMs = Math.max(1, QR_WAIT_SECONDS) * 1000;
+function readFileSafe(p) {
+  try {
+    return fs.readFileSync(p, 'utf8').trim();
+  } catch (e) {
+    return null;
+  }
+}
 
-  targetPage
-    .waitForSelector('canvas, [data-ref]', { timeout: timeoutMs })
-    .then(() => {
-      if (sessionId !== activeSessionId || targetPage.isClosed()) return;
-      qrDetected = true;
-      log('OK', 'A possible QR element appeared. Inspect the screenshot to confirm it is the login QR.');
-    })
-    .catch(e => {
-      if (sessionId !== activeSessionId || targetPage.isClosed() || state === 'stopping' || state === 'stopped') {
-        return;
+// Make sure Chrome exists; if not, download it via Puppeteer's installer.
+function ensureChrome() {
+  if (process.env.CHROME_PATH) return;
+  let found = false;
+  try {
+    found = fs.existsSync(puppeteer.executablePath());
+  } catch (e) {}
+  if (found) return;
+  console.log('Chrome not found. Installing it now (one-time download)...');
+  execSync('npx puppeteer browsers install chrome', { stdio: 'inherit' });
+  console.log('Chrome installed.');
+}
+
+// Total RSS of all chrome processes (Linux/mac)
+function chromeUsage() {
+  if (process.platform === 'win32') return null;
+  const out = sh('ps -eo rss,args | grep -i "[c]hrome"');
+  if (!out || out.startsWith('ERR')) return { procs: 0, rssMb: 0 };
+  const lines = out.split('\n').filter(Boolean);
+  const kb = lines.reduce((sum, l) => sum + (parseInt(l.trim().split(/\s+/)[0], 10) || 0), 0);
+  return { procs: lines.length, rssMb: Math.round(kb / 1024) };
+}
+
+async function runDiagnostics(opts, emit) {
+  const t0 = Date.now();
+  const log = (level, msg) => emit({ level, msg, t: ((Date.now() - t0) / 1000).toFixed(1) });
+  const results = [];
+  let browser;
+  let sampler;
+
+  async function step(name, fn) {
+    log('step', `▶ ${name}`);
+    const s = Date.now();
+    try {
+      const r = await fn();
+      log('ok', `✔ PASSED: ${name} (${Date.now() - s} ms)`);
+      results.push({ name, ok: true });
+      return r;
+    } catch (e) {
+      log('fail', `✘ FAILED: ${name} -> ${e.message}`);
+      results.push({ name, ok: false, error: e.message });
+      throw e;
+    }
+  }
+
+  try {
+    // 1. System info ---------------------------------------------------------
+    await step('System resources', async () => {
+      const totalMb = mb(os.totalmem());
+      const freeMb = mb(os.freemem());
+      log('info', `OS: ${os.type()} ${os.release()} (${os.arch()}) | Node ${process.version}`);
+      log('info', `CPU: ${os.cpus().length} core(s) | load avg: ${os.loadavg().map((n) => n.toFixed(2)).join(', ')}`);
+      log('info', `RAM: ${freeMb} MB free of ${totalMb} MB total`);
+      log('info', `User: ${sh('whoami')} (uid ${process.getuid ? process.getuid() : 'n/a'})`);
+      if (freeMb < 800) log('warn', 'Less than 800 MB free RAM. Chrome + WhatsApp Web often needs 500MB-1GB. Likely cause of crashes.');
+      if (os.cpus().length < 2) log('warn', 'Only 1 CPU core. Chrome can be very slow / time out on a single core.');
+
+      if (isLinux) {
+        const cg = readFileSafe('/sys/fs/cgroup/memory.max') || readFileSafe('/sys/fs/cgroup/memory/memory.limit_in_bytes');
+        if (cg) {
+          const limit = cg === 'max' ? 'none' : `${mb(Number(cg))} MB`;
+          log('info', `Container/cgroup memory limit: ${limit}`);
+          if (cg !== 'max' && Number(cg) < 1024 * 1024 * 1024) log('warn', 'cgroup memory limit is under 1 GB. Chrome may get OOM-killed.');
+        }
+        log('info', 'Swap: ' + sh("free -m | awk '/Swap/ {print $2\" MB total, \"$3\" MB used\"}'"));
+        log('info', 'Disk:\n' + sh('df -h /tmp /dev/shm 2>&1'));
+        log('info', `Open files limit (ulimit -n): ${sh('ulimit -n')}`);
+        const shm = sh("df -m /dev/shm | awk 'NR==2 {print $2}'");
+        if (/^\d+$/.test(shm) && Number(shm) < 256) log('warn', `/dev/shm is only ${shm} MB. Chrome crashes with tiny /dev/shm (we pass --disable-dev-shm-usage to avoid that).`);
       }
-      const msg = e && e.message ? e.message : String(e);
-      log('WARN', `QR selector not detected within ${QR_WAIT_SECONDS}s: ${msg}`);
     });
+
+    // 2. Locate Chrome -------------------------------------------------------
+    const chromePath = await step('Locate Chrome binary', async () => {
+      let p = process.env.CHROME_PATH || puppeteer.executablePath();
+      log('info', `Puppeteer expects: ${p}`);
+      log('info', `Working dir: ${process.cwd()} | HOME: ${process.env.HOME || process.env.USERPROFILE || 'n/a'}`);
+      if (fs.existsSync(p)) return p;
+
+      // Not where Puppeteer expects it: show what IS in the cache, then look for a system Chrome.
+      const cacheDir = path.join(__dirname, '.cache', 'puppeteer');
+      log('warn', `Not found there. Contents of ${cacheDir}:\n` + (sh(`ls -R "${cacheDir}" 2>&1 | head -20`) || '(empty)'));
+
+      const candidates = [
+        '/usr/bin/google-chrome-stable',
+        '/usr/bin/google-chrome',
+        '/usr/bin/chromium-browser',
+        '/usr/bin/chromium',
+        '/snap/bin/chromium',
+        'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+        'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+        '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+      ];
+      const sys = candidates.find((c) => fs.existsSync(c));
+      if (sys) {
+        log('warn', `Using system Chrome instead: ${sys}`);
+        process.env.CHROME_PATH = sys;
+        return sys;
+      }
+
+      // Last try: install now and re-check.
+      log('info', 'No system Chrome found. Trying to install Chrome now...');
+      try {
+        execSync('npx puppeteer browsers install chrome', { encoding: 'utf8', timeout: 300000, stdio: ['ignore', 'pipe', 'pipe'] });
+      } catch (e) {
+        log('fail', 'Install output:\n' + String(e.stderr || e.stdout || e.message).slice(0, 1500));
+        throw new Error('Chrome install failed (see output above). Likely no internet/DNS to the Chrome download host, or no disk space. Install Google Chrome manually and set CHROME_PATH.');
+      }
+      p = puppeteer.executablePath();
+      if (!fs.existsSync(p)) throw new Error(`Install ran but Chrome still not at ${p}`);
+      return p;
+    });
+
+    // 3. Chrome version + shared libraries ----------------------------------
+    await step('Chrome runs & shared libraries (.so) present', async () => {
+      if (isLinux) {
+        const missing = sh(`ldd "${chromePath}" 2>&1 | grep "not found"`);
+        if (missing && !missing.startsWith('ERR')) {
+          log('fail', 'Missing libraries:\n' + missing);
+          throw new Error('Missing shared libraries (.so). Install them (apt-get install ...) then retry.');
+        }
+        log('info', 'ldd: no missing libraries');
+      }
+      const v = sh(`"${chromePath}" --version`);
+      log('info', `chrome --version: ${v}`);
+      if (v.startsWith('ERR')) throw new Error('Chrome binary could not execute: ' + v);
+    });
+
+    // 4. Launch --------------------------------------------------------------
+    log('info', `Launch args: ${CHROME_ARGS.join(' ')}`);
+    await step('Launch Chrome via Puppeteer', async () => {
+      browser = await puppeteer.launch({
+        headless: process.env.HEADLESS === 'false' ? false : true,
+        executablePath: process.env.CHROME_PATH || undefined,
+        args: CHROME_ARGS,
+        timeout: 60000,
+      });
+      const proc = browser.process();
+      if (proc) {
+        log('info', `Chrome PID: ${proc.pid}`);
+        proc.stderr &&
+          proc.stderr.on('data', (d) => {
+            String(d)
+              .split('\n')
+              .map((l) => l.trim())
+              .filter(Boolean)
+              .slice(0, 5)
+              .forEach((l) => log('chrome', l));
+          });
+      }
+      browser.on('disconnected', () => log('warn', 'Browser DISCONNECTED (Chrome exited or was killed)'));
+      log('info', `Browser version: ${await browser.version()}`);
+
+      // memory sampler
+      sampler = setInterval(() => {
+        const u = chromeUsage();
+        log('mem', `RAM free: ${mb(os.freemem())} MB` + (u ? ` | Chrome: ${u.procs} procs, ${u.rssMb} MB` : ''));
+      }, 3000);
+    });
+
+    // 5. New page ------------------------------------------------------------
+    const page = await step('Open new tab', async () => {
+      const p = await browser.newPage();
+      await p.setUserAgent(UA);
+      await p.setViewport({ width: 1280, height: 800 });
+      p.on('error', (e) => log('fail', `PAGE CRASHED (usually out of memory): ${e.message}`));
+      p.on('pageerror', (e) => log('warn', `Page JS error: ${String(e.message).slice(0, 200)}`));
+      p.on('requestfailed', (r) => log('warn', `Request failed: ${r.url().slice(0, 100)} (${r.failure() && r.failure().errorText})`));
+      p.on('console', (m) => {
+        if (m.type() === 'error') log('warn', `Console error: ${m.text().slice(0, 200)}`);
+      });
+      return p;
+    });
+
+    // 6. Network sanity check -----------------------------------------------
+    await step('Internet access from Chrome (example.com)', async () => {
+      const r = await page.goto('https://example.com', { waitUntil: 'domcontentloaded', timeout: 30000 });
+      log('info', `HTTP ${r.status()} | title: "${await page.title()}"`);
+    });
+
+    // 7. Target page (WhatsApp Web by default) -------------------------------
+    await step(`Load ${opts.url}`, async () => {
+      const r = await page.goto(opts.url, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      log('info', `HTTP ${r ? r.status() : '?'} | title: "${await page.title()}"`);
+    });
+
+    if (opts.selector) {
+      await step(`Wait for "${opts.selector}" (QR code) up to ${opts.wait}s`, async () => {
+        try {
+          await page.waitForSelector(opts.selector, { timeout: opts.wait * 1000 });
+        } catch (e) {
+          throw new Error(`Element never appeared within ${opts.wait}s. Page too slow, blocked, or crashed.`);
+        }
+      });
+      log('ok', '🎉 QR / target element is on screen. Chrome handled the request fine.');
+    }
+
+    // 8. Screenshot ----------------------------------------------------------
+    await step('Take screenshot', async () => {
+      const shot = await page.screenshot({ encoding: 'base64' });
+      emit({ img: shot });
+    });
+  } catch (e) {
+    if (isLinux) {
+      const oom = sh('dmesg 2>&1 | grep -i -E "out of memory|killed process" | tail -5');
+      if (oom && !oom.startsWith('ERR') && oom.length) log('warn', 'Kernel OOM messages (dmesg):\n' + oom);
+      else log('info', 'No OOM-kill messages found in dmesg (or no permission to read it).');
+    }
+  } finally {
+    if (sampler) clearInterval(sampler);
+    if (browser) {
+      try {
+        await browser.close();
+      } catch (e) {}
+    }
+    const failed = results.find((r) => !r.ok);
+    log('step', '──────── SUMMARY ────────');
+    results.forEach((r) => log(r.ok ? 'ok' : 'fail', `${r.ok ? '✔' : '✘'} ${r.name}${r.ok ? '' : ' -> ' + r.error}`));
+    log(failed ? 'fail' : 'ok', failed ? `Stopped at: ${failed.name}` : 'ALL STEPS PASSED');
+    emit({ done: true });
+  }
 }
 
-async function startBrowser() {
-  if (shuttingDown) {
-    throw new Error('Server is shutting down.');
+const defaultOpts = () => ({
+  url: 'https://web.whatsapp.com',
+  selector: 'canvas, [data-ref]',
+  wait: 60,
+});
+
+// ---------------- Web UI ----------------
+const PAGE = `<!doctype html>
+<html><head><meta charset="utf-8"><title>Chrome Diagnostics</title>
+<style>
+ body{font-family:system-ui,sans-serif;max-width:900px;margin:30px auto;padding:0 16px}
+ input{padding:7px;margin:3px 0;width:100%;box-sizing:border-box}
+ button{padding:9px 18px;margin-top:8px;font-size:15px;cursor:pointer}
+ #log{background:#111;color:#ddd;padding:12px;border-radius:6px;font:13px/1.45 monospace;white-space:pre-wrap;min-height:120px;margin-top:14px}
+ .ok{color:#4ade80}.fail{color:#f87171;font-weight:bold}.warn{color:#fbbf24}.step{color:#60a5fa}.mem{color:#a78bfa}.chrome{color:#94a3b8}.info{color:#ddd}
+ img{max-width:100%;border:1px solid #ccc;margin-top:12px}
+</style></head><body>
+<h1>Chrome / Puppeteer diagnostics</h1>
+<label>URL</label><input id="url" value="https://web.whatsapp.com">
+<label>Wait for selector (QR code; leave empty to skip)</label><input id="selector" value="canvas, [data-ref]">
+<label>Wait seconds</label><input id="wait" value="60">
+<button id="go">Run diagnostics</button>
+<div id="log">Press "Run diagnostics".</div>
+<div id="shot"></div>
+<script>
+const logEl = document.getElementById('log');
+document.getElementById('go').onclick = () => {
+  logEl.textContent = '';
+  document.getElementById('shot').innerHTML = '';
+  const q = new URLSearchParams({
+    url: document.getElementById('url').value,
+    selector: document.getElementById('selector').value,
+    wait: document.getElementById('wait').value,
+  });
+  const es = new EventSource('/run?' + q);
+  es.onmessage = (ev) => {
+    const d = JSON.parse(ev.data);
+    if (d.done) { es.close(); return; }
+    if (d.img) {
+      const i = document.createElement('img');
+      i.src = 'data:image/png;base64,' + d.img;
+      document.getElementById('shot').appendChild(i);
+      return;
+    }
+    const line = document.createElement('div');
+    line.className = d.level;
+    line.textContent = '[' + d.t + 's] ' + d.msg;
+    logEl.appendChild(line);
+    window.scrollTo(0, document.body.scrollHeight);
+  };
+  es.onerror = () => es.close();
+};
+</script></body></html>`;
+
+let running = false;
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host}`);
+
+  if (url.pathname === '/') {
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    return res.end(PAGE);
   }
 
-  if (stopPromise) {
-    await stopPromise;
-  }
+  if (url.pathname === '/run') {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    const send = (obj) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
 
-  if (state === 'running' && browser && browser.connected && page && !page.isClosed()) {
+    if (running) {
+      send({ level: 'fail', msg: 'A run is already in progress. Wait for it to finish.', t: '0.0' });
+      send({ done: true });
+      return res.end();
+    }
+    running = true;
+
+    const d = defaultOpts();
+    const opts = {
+      url: url.searchParams.get('url') || d.url,
+      selector: url.searchParams.has('selector') ? url.searchParams.get('selector') : d.selector,
+      wait: Number(url.searchParams.get('wait')) || d.wait,
+    };
+
+    const emit = (o) => {
+      if (o.msg) {
+        const line = `[${o.t}s] [${o.level}] ${o.msg}`;
+        console.log(line);
+        try {
+          fs.appendFileSync(LOG_FILE, line + '\n');
+        } catch (e) {}
+      }
+      send(o);
+    };
+
+    try {
+      await runDiagnostics(opts, emit);
+    } finally {
+      running = false;
+      res.end();
+    }
     return;
   }
 
-  if (startPromise) {
-    return startPromise;
-  }
+  res.writeHead(404);
+  res.end('Not found');
+});
 
-  const sessionId = ++sessionCounter;
-  activeSessionId = sessionId;
-
-  startPromise = (async () => {
-    let launchedBrowser = null;
-    try {
-      lastError = '';
-      qrDetected = false;
-      lastTitle = '';
-      startedAt = null;
-      state = 'starting';
-
-      log('INFO', 'Starting Chrome diagnostic session.');
-      const exe = chromeExecutable();
-      log('INFO', `Chrome executable: ${exe}`);
-
-      if (!exe || !fs.existsSync(exe)) {
-        throw new Error(
-          `Chrome executable not found: ${exe}. Run npm install and confirm Puppeteer's browser download completed, or set CHROME_PATH.`
-        );
-      }
-
-      if (process.platform === 'linux') {
-        const sys = await refreshSystemInfoNow();
-        if (sys.missingSoFiles.length) {
-          const numbered = sys.missingSoFiles.map((f, idx) => `${idx + 1}. ${f}`).join('\n');
-          throw new Error(
-            `Chrome has ${sys.missingSoFiles.length} missing shared library file(s):\n${numbered}\nHostinger support or the server administrator must provide these OS libraries.`
-          );
-        }
-        log('OK', 'Linux shared-library check passed (ldd reported no missing libraries).');
-      }
-
-      launchedBrowser = await puppeteer.launch({
-        headless: HEADLESS,
-        executablePath: exe,
-        timeout: 60000,
-        protocolTimeout: 120000,
-        args: [
-          '--no-sandbox',
-          '--disable-setuid-sandbox',
-          '--disable-dev-shm-usage',
-          '--disable-gpu',
-          '--no-zygote',
-          '--disable-extensions',
-          '--disable-background-networking',
-          '--disable-features=Translate,BackForwardCache',
-          '--window-size=1280,900'
-        ]
-      });
-
-      if (sessionId !== activeSessionId || shuttingDown) {
-        await closeBrowserInstance(launchedBrowser);
-        throw new Error('Chrome startup cancelled because session changed or server is shutting down.');
-      }
-
-      browser = launchedBrowser;
-
-      browser.on('disconnected', () => {
-        if (sessionId !== activeSessionId) return;
-        log('WARN', 'Chrome disconnected or exited.');
-        browser = null;
-        page = null;
-        if (!shuttingDown && state !== 'stopping' && state !== 'error') {
-          state = 'stopped';
-        }
-      });
-
-      const createdPage = await browser.newPage();
-      if (sessionId !== activeSessionId || shuttingDown) {
-        await closeBrowserInstance(launchedBrowser);
-        throw new Error('Chrome startup cancelled during page initialization.');
-      }
-
-      page = createdPage;
-      await page.setViewport({ width: 1280, height: 900, deviceScaleFactor: 1 });
-      page.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT);
-
-      page.on('pageerror', err => {
-        if (sessionId === activeSessionId) log('PAGE', err && err.message ? err.message : String(err));
-      });
-      page.on('error', err => {
-        if (sessionId === activeSessionId) {
-          log('ERROR', `Page crashed: ${err && err.message ? err.message : String(err)}`);
-        }
-      });
-      page.on('requestfailed', req => {
-        if (sessionId === activeSessionId) {
-          const failureText = req.failure() && req.failure().errorText ? req.failure().errorText : 'unknown';
-          log('WARN', `Request failed: ${req.url().slice(0, 180)} (${failureText})`);
-        }
-      });
-      page.on('console', msg => {
-        if (sessionId === activeSessionId && msg.type() === 'error') {
-          log('BROWSER', msg.text().slice(0, 300));
-        }
-      });
-
-      const versionText = await browser.version();
-      log('OK', `Chrome launched. Browser version: ${versionText}`);
-
-      state = 'loading';
-      log('INFO', 'Opening https://web.whatsapp.com ...');
-
-      try {
-        const response = await page.goto('https://web.whatsapp.com', {
-          waitUntil: 'domcontentloaded',
-          timeout: NAVIGATION_TIMEOUT
-        });
-        log('OK', `WhatsApp Web navigation returned HTTP ${response ? response.status() : 'unknown'}.`);
-      } catch (e) {
-        log('WARN', `Navigation did not finish normally: ${e && e.message ? e.message : String(e)}`);
-      }
-
-      if (sessionId !== activeSessionId || !page || page.isClosed()) {
-        throw new Error('Browser page closed before WhatsApp Web session finished initializing.');
-      }
-
-      startedAt = new Date().toISOString();
-      try {
-        lastTitle = await page.title();
-      } catch (_) {
-        lastTitle = '';
-      }
-
-      state = 'running';
-      log('INFO', `WhatsApp page title: ${lastTitle || '(empty)'}`);
-
-      watchForQr(page, sessionId);
-
-      log('OK', 'Browser session is persistent. Use the dashboard Stop button to close Chrome.');
-    } catch (e) {
-      const message = (e && e.message) || String(e);
-      if (sessionId === activeSessionId) {
-        lastError = message;
-        state = shuttingDown ? 'stopped' : 'error';
-        log('FAIL', lastError);
-        browser = null;
-        page = null;
-      }
-      if (launchedBrowser) {
-        await closeBrowserInstance(launchedBrowser);
-      }
-      throw e;
-    }
-  })();
-
-  try {
-    await startPromise;
-  } finally {
-    if (startPromise) {
-      startPromise = null;
-    }
-  }
+// ---------------- Start ----------------
+try {
+  ensureChrome();
+} catch (err) {
+  console.error('Automatic Chrome install failed:', err.message);
+  console.error('Try manually: npx puppeteer browsers install chrome');
 }
 
-async function stopBrowser() {
-  if (stopPromise) {
-    return stopPromise;
-  }
-
-  stopPromise = (async () => {
-    activeSessionId = ++sessionCounter;
-
-    if (startPromise) {
+if (process.argv.includes('--once')) {
+  const emit = (o) => {
+    if (o.msg) {
+      const line = `[${o.t}s] [${o.level}] ${o.msg}`;
+      console.log(line);
       try {
-        await startPromise;
-      } catch (_) {}
+        fs.appendFileSync(LOG_FILE, line + '\n');
+      } catch (e) {}
     }
-
-    const currentBrowser = browser;
-    browser = null;
-    page = null;
-
-    if (!currentBrowser && state === 'stopped') {
-      qrDetected = false;
-      startedAt = null;
-      return;
-    }
-
-    state = 'stopping';
-    log('INFO', 'Stopping Chrome session...');
-
-    await closeBrowserInstance(currentBrowser);
-
-    qrDetected = false;
-    startedAt = null;
-    state = 'stopped';
-    log('OK', 'Chrome session stopped.');
-  })();
-
-  try {
-    await stopPromise;
-  } finally {
-    stopPromise = null;
-  }
-}
-
-const DASHBOARD = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hostinger Chrome / WhatsApp Test</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:#172033;font:15px/1.5 system-ui,Arial,sans-serif}.wrap{max-width:1100px;margin:28px auto;padding:0 16px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.muted{color:#687386}.panel{background:#fff;border:1px solid #e1e6ee;border-radius:12px;padding:18px;margin:16px 0;box-shadow:0 2px 8px #15223808}.actions{display:flex;gap:10px;flex-wrap:wrap}button{border:0;border-radius:8px;padding:11px 18px;font-weight:650;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}.start{background:#147d4b;color:#fff}.stop{background:#b42318;color:#fff}.refresh{background:#e8edf4;color:#172033}.status{display:inline-block;padding:5px 10px;border-radius:30px;background:#e8edf4;font-weight:700;text-transform:uppercase;font-size:12px}.status.running{background:#d9f7e7;color:#12643b}.status.error{background:#fee4e2;color:#a52218}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.qr{min-height:320px;background:#fafbfc;border:1px dashed #c8d0dc;border-radius:10px;display:flex;align-items:center;justify-content:center;padding:12px}.qr img{max-width:100%;max-height:600px;object-fit:contain}.placeholder{text-align:center;color:#778195}.kv{display:grid;grid-template-columns:170px 1fr;gap:7px 12px;overflow-wrap:anywhere}.kv b{color:#536074}.so-list{margin:4px 0 0;padding-left:18px;font:12px/1.5 ui-monospace,monospace}.so-list li{margin:2px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#101827;color:#dce5f3;padding:12px;border-radius:8px;max-height:320px;overflow:auto;font:12px/1.5 ui-monospace,monospace}.error{color:#b42318;white-space:pre-wrap}@media(max-width:720px){.grid{grid-template-columns:1fr}.kv{grid-template-columns:1fr;gap:2px}.kv b{margin-top:8px}}
-</style></head><body><main class="wrap">
-<div class="top"><div><h1 style="margin:0">Chrome / WhatsApp Web Test</h1><div class="muted">Hostinger Linux • Puppeteer • Persistent browser test</div></div><span id="state" class="status">stopped</span></div>
-<section class="panel"><div class="actions"><button id="start" type="button" class="start">Start Chrome + WhatsApp</button><button id="stop" type="button" class="stop">Stop Chrome</button><button id="refresh" type="button" class="refresh">Refresh status</button></div><p id="message" class="muted">Start the test to launch Chrome on the server and open WhatsApp Web.</p><div id="error" class="error"></div></section>
-<div class="grid"><section class="panel"><h2 style="margin-top:0">Browser screenshot</h2><div class="qr" id="shot"><div class="placeholder">No screenshot yet.<br>Click Start Chrome + WhatsApp.</div></div><p class="muted">Screenshot refreshes every 3 seconds. It is a view of the server-side browser, not a local browser window.</p></section>
-<section class="panel"><h2 style="margin-top:0">Host diagnostics</h2><div id="system" class="kv">Loading...</div><h3>QR status</h3><p id="qrstatus" class="muted">Not checked</p><h3>Recent logs</h3><pre id="logs">Waiting for logs...</pre></section></div>
-<section class="panel"><h2 style="margin-top:0">What this test proves</h2><ul><li>Whether the Chrome binary exists and can execute.</li><li>Whether Linux shared libraries are available (using <code>ldd</code>) and lists each missing <code>.so</code> file.</li><li>Whether Puppeteer can launch and keep Chrome running.</li><li>Whether Chrome can reach and load WhatsApp Web.</li><li>Whether a QR-like page element appears.</li></ul><p class="muted">A detected canvas is not definitive proof of a login QR. Confirm visually in the screenshot.</p></section>
-</main>
-<script>
-(function () {
-  var $ = function (id) { return document.getElementById(id); };
-  var busy = false;
-
-  async function api(url, method) {
-    var r = await fetch(url, { method: method || 'GET' });
-    var d = await r.json().catch(function () { return { error: 'Invalid server response' }; });
-    if (!r.ok) throw new Error(d.error || r.statusText);
-    return d;
-  }
-
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
-    });
-  }
-
-  function renderMissingSo(s) {
-    var list = Array.isArray(s.missingSoFiles) ? s.missingSoFiles : [];
-    if (!list.length) {
-      return '<span>' + esc(s.missingLibraries || 'No missing libraries reported by ldd') + '</span>';
-    }
-    var items = list.map(function (soFile) {
-      return '<li><code>' + esc(soFile) + '</code></li>';
-    }).join('');
-    return '<div><strong>' + list.length + ' missing .so file(s):</strong><ul class="so-list">' + items + '</ul></div>';
-  }
-
-  async function refresh() {
-    try {
-      var d = await api('./status');
-      $('state').textContent = d.state;
-      $('state').className = 'status ' + (d.state === 'running' ? 'running' : d.state === 'error' ? 'error' : '');
-      $('error').textContent = d.lastError || '';
-      $('message').textContent = d.startedAt ? ('Started: ' + d.startedAt) : ('Browser session: ' + d.state);
-      $('qrstatus').textContent = d.qrDetected
-        ? 'A QR-like element was detected. Check the screenshot.'
-        : 'QR element not confirmed yet.';
-
-      var s = d.system || {};
-      var rows = [
-        ['Platform', '<span>' + esc(s.platform) + '</span>'],
-        ['Node', '<span>' + esc(s.node) + '</span>'],
-        ['CPU cores', '<span>' + esc(s.cpuCores) + '</span>'],
-        ['RAM', '<span>' + esc(String(s.freeRamMB) + ' MB free / ' + String(s.totalRamMB) + ' MB total') + '</span>'],
-        ['Chrome path', '<span>' + esc(s.chromePath) + '</span>'],
-        ['Chrome exists', '<span>' + esc(s.chromeExists) + '</span>'],
-        ['Chrome version', '<span>' + esc(s.chromeVersion) + '</span>'],
-        ['Missing .so files', renderMissingSo(s)]
-      ];
-      $('system').innerHTML = rows.map(function (pair) {
-        return '<b>' + esc(pair[0]) + '</b>' + pair[1];
-      }).join('');
-
-      var logLines = (d.recentLogs || []).map(function (x) {
-        return '[' + x.time + '] [' + x.level + '] ' + x.message;
-      });
-      $('logs').textContent = logLines.length ? logLines.join('\\n') : 'No logs yet';
-
-      $('start').disabled = busy || d.state === 'running' || d.state === 'starting' || d.state === 'loading';
-      $('stop').disabled = busy || d.state === 'stopped';
-    } catch (e) {
-      $('error').textContent = e && e.message ? e.message : String(e);
-    }
-  }
-
-  async function takeShot() {
-    try {
-      var r = await fetch('./screenshot?t=' + Date.now());
-      if (!r.ok) return;
-      var blob = await r.blob();
-      var old = $('shot').querySelector('img');
-      if (old) URL.revokeObjectURL(old.src);
-      $('shot').innerHTML = '';
-      var img = document.createElement('img');
-      img.alt = 'Live screenshot of WhatsApp Web running on the server';
-      img.src = URL.createObjectURL(blob);
-      $('shot').appendChild(img);
-    } catch (_) {}
-  }
-
-  $('start').addEventListener('click', async function () {
-    busy = true;
-    $('error').textContent = '';
-    await refresh();
-    $('message').textContent = 'Launching Chrome. This can take a minute...';
-    try {
-      await api('./start', 'POST');
-    } catch (e) {
-      $('error').textContent = e && e.message ? e.message : String(e);
-    } finally {
-      busy = false;
-      await refresh();
-    }
-  });
-
-  $('stop').addEventListener('click', async function () {
-    busy = true;
-    $('error').textContent = '';
-    try {
-      await api('./stop', 'POST');
-    } catch (e) {
-      $('error').textContent = e && e.message ? e.message : String(e);
-    } finally {
-      busy = false;
-      await refresh();
-    }
-  });
-
-  $('refresh').addEventListener('click', function () {
-    refresh();
-    takeShot();
-  });
-
-  refresh();
-  setInterval(refresh, 2500);
-  setInterval(takeShot, 3000);
-})();
-</script></body></html>`;
-
-function sendJson(res, status, data) {
-  res.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store'
-  });
-  res.end(JSON.stringify(data));
-}
-
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-  const route = url.pathname.replace(/\/+$/, '') || '/';
-
-  try {
-    if (req.method === 'GET' && route === '/health') {
-      return sendJson(res, 200, { ok: true, state });
-    }
-
-    if (req.method === 'GET' && route === '/status') {
-      return sendJson(res, 200, publicStatus());
-    }
-
-    if (req.method === 'GET' && route === '/screenshot') {
-      if (!page || page.isClosed() || state === 'starting' || state === 'stopping') {
-        return sendJson(res, 404, { error: 'No active browser page. Click Start first.' });
-      }
-      if (screenshotInFlight) {
-        return sendJson(res, 429, { error: 'Screenshot already in progress.' });
-      }
-      screenshotInFlight = true;
-      try {
-        if (!page || page.isClosed()) {
-          return sendJson(res, 404, { error: 'Browser page closed before screenshot completed.' });
-        }
-        const png = await page.screenshot({ type: 'png', fullPage: false });
-        res.writeHead(200, {
-          'Content-Type': 'image/png',
-          'Cache-Control': 'no-store'
-        });
-        return res.end(png);
-      } finally {
-        screenshotInFlight = false;
-      }
-    }
-
-    if (req.method === 'POST' && route === '/start') {
-      await startBrowser();
-      return sendJson(res, 200, { ok: true, state });
-    }
-
-    if (req.method === 'POST' && route === '/stop') {
-      await stopBrowser();
-      return sendJson(res, 200, { ok: true, state });
-    }
-
-    if (req.method === 'GET' && route === '/') {
-      res.writeHead(200, {
-        'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'no-store'
-      });
-      return res.end(DASHBOARD);
-    }
-
-    return sendJson(res, 404, { error: 'Not found' });
-  } catch (e) {
-    const errText = (e && (e.stack || e.message)) || String(e);
-    log('FAIL', errText);
-    if (!res.headersSent) {
-      return sendJson(res, 500, { error: (e && e.message) || 'Internal server error', state });
-    }
-    try {
-      res.end();
-    } catch (_) {}
-  }
-});
-
-server.on('error', err => {
-  log('FAIL', `HTTP server error: ${err && err.message ? err.message : err}`);
-  process.exit(1);
-});
-
-process.on('uncaughtException', err => {
-  log('FAIL', `Uncaught exception: ${(err && (err.stack || err.message)) || String(err)}`);
-});
-
-process.on('unhandledRejection', reason => {
-  log('FAIL', `Unhandled rejection: ${(reason && (reason.stack || reason.message)) || String(reason)}`);
-});
-
-async function shutdown(signal) {
-  if (shuttingDown) return;
-  shuttingDown = true;
-  activeSessionId = ++sessionCounter;
-
-  log('INFO', `Received ${signal}; shutting down.`);
-  try {
-    await stopBrowser();
-  } catch (_) {}
-
-  await new Promise(resolve => {
-    try {
-      server.close(() => resolve());
-    } catch (_) {
-      resolve();
-    }
-    setTimeout(resolve, 4000).unref();
-  });
-
-  process.exit(0);
-}
-
-process.on('SIGTERM', () => {
-  shutdown('SIGTERM');
-});
-process.on('SIGINT', () => {
-  shutdown('SIGINT');
-});
-
-const isSmokeTest = process.argv.includes('--once');
-
-if (isSmokeTest) {
-  (async () => {
-    try {
-      await startBrowser();
-      log('INFO', 'Smoke test passed.');
-      await stopBrowser();
-      process.exit(0);
-    } catch (e) {
-      log('FAIL', (e && e.message) || String(e));
-      await stopBrowser().catch(() => {});
-      process.exit(1);
-    }
-  })();
+  };
+  runDiagnostics(defaultOpts(), emit).then(() => process.exit(0));
 } else {
-  server.listen(PORT, HOST, () => {
-    log('OK', `Dashboard listening on ${HOST}:${PORT}`);
-    log('INFO', 'Open the app URL. Health endpoint: /health');
-    log(
-      'INFO',
-      `Chrome mode: ${HEADLESS ? 'headless' : 'headed'}; set HEADLESS=false only if the host has a display server.`
-    );
-    refreshSystemInfoNow().catch(() => {});
-  });
+  server.listen(PORT, () => console.log(`Open http://localhost:${PORT}  (log file: ${LOG_FILE})`));
 }
