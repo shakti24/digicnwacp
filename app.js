@@ -138,6 +138,15 @@ function inspectDriver(dir) {
 
 inspectDriver(driverDir);
 
+const driverFile =
+  '/home/u152030782/domains/dgbp.online/.npm/_npx/21fe510f43113ad2/node_modules/@open-wa/driver-puppeteer/dist/index.cjs';
+
+const source = fs.readFileSync(driverFile, 'utf8').split('\n');
+
+console.log('[DRIVER CONTEXT 610-665]');
+console.log(source.slice(609, 665).join('\n'));
+
+
 
 function searchSource(dir) {
   try {
