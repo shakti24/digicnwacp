@@ -268,6 +268,27 @@ module.exports = function create(ctx) {
     if (pollTimer.unref) pollTimer.unref();
   }
 
+
+  async function testBrowserless() {
+  try {
+    const puppeteer = require('puppeteer-core');
+
+    const token = process.env.BROWSERLESS_TOKEN;
+    const host = process.env.BROWSERLESS_HOST || 'production-sfo.browserless.io';
+
+    const browser = await puppeteer.connect({
+      browserWSEndpoint:
+        `wss://${host}?token=${encodeURIComponent(token)}`
+    });
+
+    console.log('[BROWSERLESS TEST] Connected:', await browser.version());
+
+    await browser.disconnect();
+  } catch (err) {
+    console.error('[BROWSERLESS TEST FAILED]', err.message);
+  }
+}
+  testBrowserless();
   // ------------------------------------------------------------ public status ----
   function snapshot() {
     const c = cfg();
