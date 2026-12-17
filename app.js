@@ -30,6 +30,47 @@ const phone = require('./phone');
 const migrated = platform.load().moved;
 
 
+const fs = require('fs');
+const path = require('path');
+
+console.log('[OPENWA INSPECT] Starting package search');
+
+const searchPaths = [
+  path.join(process.env.HOME || '', '.npm', '_npx'),
+  path.join(process.cwd(), 'node_modules'),
+];
+
+function findOpenWAPackage(dir, depth = 0) {
+  if (!fs.existsSync(dir) || depth > 6) return;
+
+  try {
+    const pkg = path.join(dir, '@open-wa', 'wa-automate', 'package.json');
+
+    if (fs.existsSync(pkg)) {
+      const data = JSON.parse(fs.readFileSync(pkg, 'utf8'));
+      console.log('[OPENWA FOUND]', pkg);
+      console.log('[OPENWA VERSION]', data.version);
+      return true;
+    }
+
+    for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (item.isDirectory()) {
+        if (findOpenWAPackage(path.join(dir, item.name), depth + 1)) {
+          return true;
+        }
+      }
+    }
+  } catch (_) {}
+
+  return false;
+}
+
+for (const dir of searchPaths) {
+  console.log('[OPENWA SEARCH]', dir);
+  if (findOpenWAPackage(dir)) break;
+}
+
+
 const APP_NAME = 'DigiCN WACP';
 const PANEL_HOST = config.get('PANEL_HOST');
 const PANEL_PORT = config.num('PANEL_PORT');
