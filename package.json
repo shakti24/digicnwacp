@@ -4,8 +4,7 @@
   "description": "Minimal Node site that launches Chrome via Puppeteer",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
-    "postinstall": "node server.js --install"
+    "start": "node server.js"
   },
   "dependencies": {
     "@puppeteer/browsers": "^2.10.0",
