@@ -102,6 +102,18 @@ module.exports = function create(ctx) {
       BROWSERLESS_TOKEN: (process.env.BROWSERLESS_TOKEN || '').trim(),
       BROWSERLESS_HOST: (process.env.BROWSERLESS_HOST || 'production-sfo.browserless.io').trim(),
     });
+
+    // OpenWA Easy API reads WA_BROWSER_WS_ENDPOINT and maps it to browserWSEndpoint.
+    // This makes the remote browser endpoint available to the OpenWA child process.
+    const browserlessToken = env.BROWSERLESS_TOKEN;
+    const browserlessHost = env.BROWSERLESS_HOST || 'production-sfo.browserless.io';
+    if (browserlessToken) {
+      env.WA_BROWSER_WS_ENDPOINT =
+        `wss://${browserlessHost}?token=${encodeURIComponent(browserlessToken)}`;
+    } else {
+      delete env.WA_BROWSER_WS_ENDPOINT;
+    }
+
     const nodeBinDir = path.dirname(process.execPath);
     env.PATH = [nodeBinDir, env.PATH || '/usr/local/bin:/bin:/usr/bin'].filter(Boolean).join(':');
     return env;

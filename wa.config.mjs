@@ -58,8 +58,9 @@ let config = {
 let browserlessToken = (process.env.BROWSERLESS_TOKEN ?? "").trim();
 let browserlessHost = pick("BROWSERLESS_HOST", "browserless.host", "production-sfo.browserless.io");
 if (browserlessToken) {
-  config.browserlessToken = browserlessToken;
-  config.browserlessWSEndpoint = `wss://${browserlessHost}?token=${encodeURIComponent(browserlessToken)}`;
+  // OpenWA config property (also supplied to the Easy API through WA_BROWSER_WS_ENDPOINT).
+  config.browserWSEndpoint =
+    `wss://${browserlessHost}?token=${encodeURIComponent(browserlessToken)}`;
 }
 
 if (flag("OPENWA_DASHBOARD", "server.builtinDashboard", "false")) {

@@ -17,26 +17,6 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 
-if(0){
-
-const os = require('os'); // add at top if not already imported
-const mem = process.memoryUsage();
-console.log('[DIAG] RSS MB:', Math.round(mem.rss / 1024 / 1024), 'HeapUsed MB:', Math.round(mem.heapUsed / 1024 / 1024));
-console.log('[DIAG] Free/Total RAM MB:', Math.round(os.freemem() / 1024 / 1024), '/', Math.round(os.totalmem() / 1024 / 1024));
-console.log('[DIAG] BROWSERLESS_TOKEN set:', Boolean((process.env.BROWSERLESS_TOKEN || '').trim()));
-console.log('[DIAG] BROWSERLESS_HOST:', process.env.BROWSERLESS_HOST || 'production-sfo.browserless.io');
-console.log('[DIAG] OPENWA_CMD:', process.env.OPENWA_CMD || 'npx');
-console.log('[DIAG] OPENWA_CMD_ARGS:', process.env.OPENWA_CMD_ARGS || '@open-wa/wa-automate');
-
-console.log('[ENV] process.execPath (node):', process.execPath);
-console.log('[ENV] node bin dir:', path.dirname(process.execPath));
-console.log('[ENV] expected npx:', path.join(path.dirname(process.execPath), 'npx'));
-console.log('[ENV] PATH:', process.env.PATH);
-console.log('[ENV] OPENWA_CMD:', process.env.OPENWA_CMD || '(not set, defaults to npx)');
-}
-
-
-
 const config = require('./config');
 const outbound = require('./outbound');
 config.load();
@@ -49,33 +29,6 @@ const platform = require('./platform');
 const phone = require('./phone');
 const migrated = platform.load().moved;
 
-// Optional Browserless helper if this process ever needs a remote Puppeteer connection
-const BROWSERLESS_TOKEN = process.env.BROWSERLESS_TOKEN || '';
-
-async function connectBrowserless(puppeteer, log = console.log, step = async (_name, fn) => fn()) {
-  if (!BROWSERLESS_TOKEN) {
-    throw new Error('BROWSERLESS_TOKEN is missing from environment variables');
-  }
-
-  let browser;
-  await step('Connect to remote browser via Puppeteer', async () => {
-    browser = await puppeteer.connect({
-      browserWSEndpoint: `wss://production-sfo.browserless.io?token=${encodeURIComponent(BROWSERLESS_TOKEN)}`,
-      defaultViewport: {
-        width: 1280,
-        height: 800,
-      },
-    });
-
-    log('info', `Connected to remote browser: ${await browser.version()}`);
-
-    browser.on('disconnected', () => {
-      log('warn', 'Remote browser disconnected');
-    });
-  });
-
-  return browser;
-}
 
 const APP_NAME = 'DigiCN WACP';
 const PANEL_HOST = config.get('PANEL_HOST');
