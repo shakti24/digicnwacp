@@ -318,14 +318,44 @@ module.exports = function create(ctx) {
 
     stoppingByUser = false;
     try {
+      // if (process.platform === 'win32') {
+      //   const line = [c.cmd, ...args].map(winQuote).join(' ');
+      //   child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], {
+      //     cwd: c.workdir, env, windowsHide: true, windowsVerbatimArguments: true, stdio: ['ignore', 'pipe', 'pipe'],
+      //   });
+      // } else {
+      //   child = spawn(c.cmd, args, { cwd: c.workdir, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      // }
+
       if (process.platform === 'win32') {
         const line = [c.cmd, ...args].map(winQuote).join(' ');
         child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], {
-          cwd: c.workdir, env, windowsHide: true, windowsVerbatimArguments: true, stdio: ['ignore', 'pipe', 'pipe'],
+          cwd: c.workdir, env, windowsHide: true, windowsVerbatimArguments: true,
+          stdio: ['ignore', 'pipe', 'pipe'],
         });
       } else {
-        child = spawn(c.cmd, args, { cwd: c.workdir, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+        child = spawn(c.cmd, args, {
+          cwd: c.workdir, env, detached: true,
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
       }
+      
+      // ADD DIAGNOSTIC HANDLERS HERE
+      child.stdout.on('data', data => {
+        console.log('[OPENWA STDOUT]', data.toString());
+      });
+      
+      child.stderr.on('data', data => {
+        console.error('[OPENWA STDERR]', data.toString());
+      });
+      
+      child.on('error', err => {
+        console.error('[OPENWA SPAWN ERROR]', err);
+      });
+      
+      child.on('close', (code, signal) => {
+        console.error('[OPENWA EXIT]', { code, signal });
+      });
     } catch (e) {
       child = null;
       return { ok: false, error: 'Could not start the Server: ' + e.message };
