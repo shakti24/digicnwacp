@@ -211,11 +211,14 @@ async function runDiagnostics(opts, emit) {
     // 4. Launch --------------------------------------------------------------
     log('info', `Launch args: ${CHROME_ARGS.join(' ')}`);
     await step('Launch Chrome via Puppeteer', async () => {
-      browser = await puppeteer.launch({
-        headless: process.env.HEADLESS === 'false' ? false : true,
-        executablePath: process.env.CHROME_PATH || undefined,
-        args: CHROME_ARGS,
-        timeout: 60000,
+      // browser = await puppeteer.launch({
+      //   headless: process.env.HEADLESS === 'false' ? false : true,
+      //   executablePath: process.env.CHROME_PATH || undefined,
+      //   args: CHROME_ARGS,
+      //   timeout: 60000,
+      // });
+      browser = await puppeteer.connect({
+        browserWSEndpoint: process.env.BROWSERLESS_WS
       });
       const proc = browser.process();
       if (proc) {
