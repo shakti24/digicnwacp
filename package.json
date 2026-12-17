@@ -12,8 +12,13 @@
     "test": "node --test tests/phone.test.js tests/chats.test.js && node tests/e2e.js"
   },
   "dependencies": {
+    "@open-wa/wa-automate": "5.15.2",
+    "@open-wa/driver-puppeteer": "5.15.2",
     "puppeteer-core": "^23.0.0"
   },
+"optionalDependencies": {
+  "qrcode": "^1.5.4"
+}
   "optionalDependencies": {
     "qrcode": "^1.5.4"
   }
