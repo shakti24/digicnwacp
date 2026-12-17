@@ -1,0 +1,66 @@
+[0.0s] [step] ▶ System resources
+[0.0s] [info] OS: Windows_NT 10.0.26200 (x64) | Node v26.14.0
+[0.0s] [info] CPU: 16 core(s) | load avg: 0.00, 0.00, 0.00
+[0.0s] [info] RAM: 6740 MB free of 16108 MB total
+[0.1s] [info] User: shakti\sagar (uid n/a)
+[0.1s] [ok] ✔ PASSED: System resources (107 ms)
+[0.1s] [step] ▶ Locate Chrome binary
+[0.1s] [info] Path: C:\Users\Sagar\.cache\puppeteer\chrome\win64-148.0.7778.97\chrome-win64\chrome.exe
+[0.1s] [fail] ✘ FAILED: Locate Chrome binary -> Chrome binary not found at that path. Run: npx puppeteer browsers install chrome
+[0.1s] [step] ──────── SUMMARY ────────
+[0.1s] [ok] ✔ System resources
+[0.1s] [fail] ✘ Locate Chrome binary -> Chrome binary not found at that path. Run: npx puppeteer browsers install chrome
+[0.1s] [fail] Stopped at: Locate Chrome binary
+[0.0s] [step] ▶ System resources
+[0.0s] [info] OS: Windows_NT 10.0.26200 (x64) | Node v26.14.0
+[0.0s] [info] CPU: 16 core(s) | load avg: 0.00, 0.00, 0.00
+[0.0s] [info] RAM: 6631 MB free of 16108 MB total
+[0.1s] [info] User: shakti\sagar (uid n/a)
+[0.1s] [ok] ✔ PASSED: System resources (96 ms)
+[0.1s] [step] ▶ Locate Chrome binary
+[0.1s] [info] Puppeteer expects: C:\Users\Sagar\.cache\puppeteer\chrome\win64-148.0.7778.97\chrome-win64\chrome.exe
+[0.1s] [info] Working dir: C:\xampp\htdocs\wacp\pup | HOME: C:\Users\Sagar
+[0.2s] [warn] Not found there. Contents of C:\xampp\htdocs\wacp\pup\.cache\puppeteer:
+ERR: Command failed: ls -R "C:\xampp\htdocs\wacp\pup\.cache\puppeteer" 2>&1 | head -20
+[0.2s] [warn] Using system Chrome instead: C:\Program Files\Google\Chrome\Application\chrome.exe
+[0.2s] [ok] ✔ PASSED: Locate Chrome binary (57 ms)
+[0.2s] [step] ▶ Chrome runs & shared libraries (.so) present
+[0.3s] [info] chrome --version: Google Chrome 158.0.8127.108
+[0.3s] [ok] ✔ PASSED: Chrome runs & shared libraries (.so) present (150 ms)
+[0.3s] [info] Launch args: --no-sandbox --disable-setuid-sandbox --disable-dev-shm-usage --disable-gpu
+[0.3s] [step] ▶ Launch Chrome via Puppeteer
+[0.8s] [info] Chrome PID: 16160
+[0.8s] [info] Browser version: Chrome/158.0.8127.108
+[0.8s] [ok] ✔ PASSED: Launch Chrome via Puppeteer (519 ms)
+[0.8s] [step] ▶ Open new tab
+[0.9s] [ok] ✔ PASSED: Open new tab (65 ms)
+[0.9s] [step] ▶ Internet access from Chrome (example.com)
+[1.2s] [info] HTTP 200 | title: "Example Domain"
+[1.2s] [ok] ✔ PASSED: Internet access from Chrome (example.com) (342 ms)
+[1.2s] [step] ▶ Load https://web.whatsapp.com
+[1.8s] [warn] Console error: The Content Security Policy directive 'upgrade-insecure-requests' is ignored when delivered in a report-only policy.
+[2.5s] [info] HTTP 200 | title: "WhatsApp Web"
+[2.5s] [ok] ✔ PASSED: Load https://web.whatsapp.com (1281 ms)
+[2.5s] [step] ▶ Wait for "canvas, [data-ref]" (QR code) up to 60s
+[3.0s] [warn] Console error: ErrorUtils caught an error:
+
+[storage] storage bucket persistence denied (aquire-persistent-storage-denied)
+
+Subsequent non-fatal errors won't be logged; see https://fburl.com/debugjs. [object Object]
+[3.8s] [mem] RAM free: 6260 MB
+[5.7s] [ok] ✔ PASSED: Wait for "canvas, [data-ref]" (QR code) up to 60s (3220 ms)
+[5.7s] [ok] 🎉 QR / target element is on screen. Chrome handled the request fine.
+[5.8s] [step] ▶ Take screenshot
+[6.0s] [ok] ✔ PASSED: Take screenshot (218 ms)
+[6.1s] [warn] Browser DISCONNECTED (Chrome exited or was killed)
+[6.3s] [step] ──────── SUMMARY ────────
+[6.3s] [ok] ✔ System resources
+[6.3s] [ok] ✔ Locate Chrome binary
+[6.3s] [ok] ✔ Chrome runs & shared libraries (.so) present
+[6.3s] [ok] ✔ Launch Chrome via Puppeteer
+[6.3s] [ok] ✔ Open new tab
+[6.3s] [ok] ✔ Internet access from Chrome (example.com)
+[6.3s] [ok] ✔ Load https://web.whatsapp.com
+[6.3s] [ok] ✔ Wait for "canvas, [data-ref]" (QR code) up to 60s
+[6.3s] [ok] ✔ Take screenshot
+[6.3s] [ok] ALL STEPS PASSED
