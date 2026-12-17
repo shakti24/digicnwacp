@@ -62,9 +62,16 @@ console.log('[WA CONFIG] 07 - Base config created');
 let browserlessToken = (process.env.BROWSERLESS_TOKEN ?? "").trim();
 let browserlessHost = pick("BROWSERLESS_HOST", "browserless.host", "production-sfo.browserless.io");
 
+if (browserlessToken) {
+  config.browserWSEndpoint =
+    `wss://${browserlessHost}?token=${encodeURIComponent(browserlessToken)}`;
+}
+
 console.log('[WA CONFIG] 08 - Browserless configured:', {
-  endpointPresent: !!config.browserWSEndpoint
+  endpointPresent: !!config.browserWSEndpoint,
+  host: browserlessHost,
 });
+
 if (browserlessToken) {
   // OpenWA config property (also supplied to the Easy API through WA_BROWSER_WS_ENDPOINT).
   config.browserWSEndpoint =
