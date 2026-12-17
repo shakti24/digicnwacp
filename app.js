@@ -107,7 +107,7 @@ function inspectOpenWA(dir) {
 const driverDir =
   '/home/u152030782/domains/dgbp.online/.npm/_npx/21fe510f43113ad2/node_modules/@open-wa/driver-puppeteer';
 
-console.log('[DRIVER INSPECT] Directory exists:', fs.existsSync(driverDir));
+//console.log('[DRIVER INSPECT] Directory exists:', fs.existsSync(driverDir));
 
 function inspectDriver(dir) {
   if (!fs.existsSync(dir)) return;
@@ -143,8 +143,8 @@ const driverFile =
 
 const source = fs.readFileSync(driverFile, 'utf8').split('\n');
 
-console.log('[DRIVER CONTEXT 610-665]');
-console.log(source.slice(609, 665).join('\n'));
+//console.log('[DRIVER CONTEXT 610-665]');
+//console.log(source.slice(609, 665).join('\n'));
 
 
 
@@ -156,37 +156,37 @@ const roots = [
   )
 ];
 
-for (const root of roots) {
-  console.log('[CALLER SEARCH]', root);
+// for (const root of roots) {
+//   console.log('[CALLER SEARCH]', root);
 
-  function searchCaller(dir) {
-    try {
-      for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
-        const full = path.join(dir, item.name);
+//   function searchCaller(dir) {
+//     try {
+//       for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+//         const full = path.join(dir, item.name);
 
-        if (item.isDirectory()) {
-          searchCaller(full);
-        } else if (/\.(js|cjs|mjs)$/.test(item.name)) {
-          const content = fs.readFileSync(full, 'utf8');
+//         if (item.isDirectory()) {
+//           searchCaller(full);
+//         } else if (/\.(js|cjs|mjs)$/.test(item.name)) {
+//           const content = fs.readFileSync(full, 'utf8');
 
-          if (/wsEndpoint|\.connect\(|\.launch\(/i.test(content)) {
-            console.log('[CALLER FOUND]', full);
+//           if (/wsEndpoint|\.connect\(|\.launch\(/i.test(content)) {
+//             console.log('[CALLER FOUND]', full);
 
-            content.split('\n').forEach((line, i) => {
-              if (/wsEndpoint|\.connect\(|\.launch\(/i.test(line)) {
-                console.log(`[LINE ${i + 1}]`, line.trim().slice(0, 250));
-              }
-            });
-          }
-        }
-      }
-    } catch (e) {
-      console.log('[CALLER ERROR]', e.message);
-    }
-  }
+//             content.split('\n').forEach((line, i) => {
+//               if (/wsEndpoint|\.connect\(|\.launch\(/i.test(line)) {
+//                 console.log(`[LINE ${i + 1}]`, line.trim().slice(0, 250));
+//               }
+//             });
+//           }
+//         }
+//       }
+//     } catch (e) {
+//       console.log('[CALLER ERROR]', e.message);
+//     }
+//   }
 
-  //searchCaller(root);
-}
+//   searchCaller(root);
+// }
 
 
 // const runtimeFile =
