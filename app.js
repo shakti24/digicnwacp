@@ -69,8 +69,39 @@ for (const dir of searchPaths) {
 }
 
 
+// const openwaDir =
+//   '/home/u152030782/domains/dgbp.online/.npm/_npx/21fe510f43113ad2/node_modules/@open-wa/wa-automate';
+
 const openwaDir =
   '/home/u152030782/domains/dgbp.online/.npm/_npx/21fe510f43113ad2/node_modules/@open-wa/wa-automate';
+
+function inspectOpenWA(dir) {
+  try {
+    for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, item.name);
+
+      if (item.isDirectory()) {
+        inspectOpenWA(full);
+      } else if (item.name.endsWith('.js')) {
+        const content = fs.readFileSync(full, 'utf8');
+
+        if (/browserWSEndpoint|browserWSEndpoint/.test(content)) {
+          console.log('[OPENWA SOURCE]', full);
+
+          content.split('\n').forEach((line, i) => {
+            if (/browserWSEndpoint|browserWSEndpoint/.test(line)) {
+              console.log(`[LINE ${i + 1}]`, line.trim().slice(0, 250));
+            }
+          });
+        }
+      }
+    }
+  } catch (e) {
+    console.log('[INSPECT ERROR]', e.message);
+  }
+}
+
+inspectOpenWA(openwaDir);
 
 function searchSource(dir) {
   try {
