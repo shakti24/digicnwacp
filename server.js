@@ -216,25 +216,9 @@ async function runDiagnostics(opts, emit) {
 
     const token = process.env.BROWSERLESS_TOKEN;
 
-  if (!token) {
-    throw new Error('BROWSERLESS_TOKEN is missing from environment variables');
-  }
-
-//   browser = await puppeteer.connect({
-//     browserWSEndpoint:
-//       `wss://production-sfo.browserless.io?token=${encodeURIComponent(token)}`,
-//     defaultViewport: {
-//       width: 1280,
-//       height: 800
-//     }
-//   });
-
-//   log('info', `Connected to remote browser: ${await browser.version()}`);
-
-//   browser.on('disconnected', () => {
-//     log('warn', 'Remote browser disconnected');
-//   });
-// });
+    if (!token) {
+      throw new Error('BROWSERLESS_TOKEN is missing from environment variables');
+    }
 
   
     await step('Launch Chrome via Puppeteer', async () => {
