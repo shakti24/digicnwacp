@@ -30,8 +30,6 @@ const phone = require('./phone');
 const migrated = platform.load().moved;
 
 
-const fs = require('fs');
-const path = require('path');
 
 console.log('[OPENWA INSPECT] Starting package search');
 
