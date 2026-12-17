@@ -123,6 +123,13 @@ module.exports = function create(ctx) {
       'Browserless endpoint configured:',
       !!env.WA_BROWSER_WS_ENDPOINT
     );
+    console.log('Browserless diagnostics:', {
+        tokenPresent: !!env.BROWSERLESS_TOKEN,
+        host: env.BROWSERLESS_HOST,
+        endpointPresent: !!env.WA_BROWSER_WS_ENDPOINT,
+        endpointStartsCorrectly:
+          env.WA_BROWSER_WS_ENDPOINT?.startsWith('wss://') || false
+      });
     return env;
   }
 
