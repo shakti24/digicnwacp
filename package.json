@@ -5,9 +5,10 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "postinstall": "npx puppeteer browsers install chrome"
+    "postinstall": "node server.js --install"
   },
   "dependencies": {
+    "@puppeteer/browsers": "^2.10.0",
     "puppeteer": "^24.0.0"
   }
 }
