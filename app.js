@@ -17,6 +17,12 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 
+console.log('[ENV] process.execPath (node):', process.execPath);
+console.log('[ENV] node bin dir:', path.dirname(process.execPath));
+console.log('[ENV] expected npx:', path.join(path.dirname(process.execPath), 'npx'));
+console.log('[ENV] PATH:', process.env.PATH);
+console.log('[ENV] OPENWA_CMD:', process.env.OPENWA_CMD || '(not set, defaults to npx)');
+
 const config = require('./config');
 const outbound = require('./outbound');
 config.load();
