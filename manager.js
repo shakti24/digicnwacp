@@ -348,6 +348,11 @@ module.exports = function create(ctx) {
       //   child = spawn(c.cmd, args, { cwd: c.workdir, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
       // }
 
+      console.log('[MANAGER] Config file:', c.configPath);
+      console.log('[MANAGER] Config exists:', require('fs').existsSync(c.configPath));
+      console.log('[MANAGER] Command:', c.cmd);
+      console.log('[MANAGER] Arguments:', args);
+      
       if (process.platform === 'win32') {
         const line = [c.cmd, ...args].map(winQuote).join(' ');
         child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], {
