@@ -24,6 +24,8 @@ let pick = (e, t, o = "") => {
 };
 let flag = (e, t, o) => ["true", "1", "yes", "on"].includes(pick(e, t, o).toLowerCase());
 
+console.log('[WA CONFIG] 06 - Helper functions initialized');
+
 let apiKey = (process.env.OPENWA_API_KEY ?? "").trim();
 if (!apiKey) throw Error("OPENWA_API_KEY missing - start DigiCN WACP with start.bat (it creates it) or set it in .env");
 
@@ -55,15 +57,21 @@ let config = {
   apiKey,
 };
 
+console.log('[WA CONFIG] 07 - Base config created');
+
 let browserlessToken = (process.env.BROWSERLESS_TOKEN ?? "").trim();
 let browserlessHost = pick("BROWSERLESS_HOST", "browserless.host", "production-sfo.browserless.io");
-console.log('[WA CONFIG] A - browserWSEndpoint');
+
+console.log('[WA CONFIG] 08 - Browserless configured:', {
+  endpointPresent: !!config.browserWSEndpoint
+});
 if (browserlessToken) {
   // OpenWA config property (also supplied to the Easy API through WA_BROWSER_WS_ENDPOINT).
   config.browserWSEndpoint =
     `wss://${browserlessHost}?token=${encodeURIComponent(browserlessToken)}`;
 }
-console.log('[WA CONFIG] B - browserWSEndpoint');
+
+console.log('[WA CONFIG] 09 - Dashboard configuration completed');
 
 
 console.log("OPENWA BROWSER CONFIG:", {
@@ -88,5 +96,7 @@ if (webhookEnabled) {
 
 let licenseKey = (process.env.WA_LICENSE_KEY ?? "").trim();
 if (licenseKey) config.licenseKey = licenseKey;
+
+console.log('[WA CONFIG] 10 - Final config ready');
 
 export default config;
