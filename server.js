@@ -210,6 +210,7 @@ async function runDiagnostics(opts, emit) {
 
     // 4. Launch --------------------------------------------------------------
     log('info', `Launch args: ${CHROME_ARGS.join(' ')}`);
+    import Browserless from "@browserless.io/bap-ts";
     await step('Launch Chrome via Puppeteer', async () => {
       // browser = await puppeteer.launch({
       //   headless: process.env.HEADLESS === 'false' ? false : true,
@@ -217,8 +218,9 @@ async function runDiagnostics(opts, emit) {
       //   args: CHROME_ARGS,
       //   timeout: 60000,
       // });
-      browser = await puppeteer.connect({
-        browserWSEndpoint: process.env.BROWSERLESS_WS
+      browser = Browserless.connect({
+        browserWSEndpoint: "wss://production-sfo.browserless.io/chromium/bql",
+        token: process.env.BROWSERLESS_TOKEN,
       });
       const proc = browser.process();
       if (proc) {
