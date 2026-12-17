@@ -59,9 +59,11 @@ module.exports = function create(ctx) {
       hasExplicitCmd,
       hasExplicitArgs,
       workdir: path.resolve(ctx.workdir),
+      configFile: CONFIG_FILE,
       autoRestart: config.bool('AUTO_RESTART'),
       pollMs: Number(process.env.HEALTH_POLL_MS) || 2000,
       stopOnExit: config.bool('OPENWA_STOP_ON_EXIT'),
+      checkBrowserless: config.bool('CHECK_BROWSERLESS'),
     };
   }
 
@@ -76,10 +78,23 @@ module.exports = function create(ctx) {
       ];
       const found = candidates.find((p) => fs.existsSync(p));
       if (found) {
-        return [found, ...args.slice(1), '--config', CONFIG_FILE];
+        return [found, ...args.slice(1), '--config', c.configFile];
       }
     }
-    return [...args, '--config', CONFIG_FILE];
+    return [...args, '--config', c.configFile];
+  }
+
+  function buildBrowserlessEndpoint() {
+    const token = (process.env.BROWSERLESS_TOKEN || '').trim();
+    const host = (process.env.BROWSERLESS_HOST || 'production-sfo.browserless.io').trim();
+    if (!token) {
+      return { token: '', host, wsEndpoint: '' };
+    }
+    return {
+      token,
+      host,
+      wsEndpoint: `wss://${host}?token=${encodeURIComponent(token)}`,
+    };
   }
 
   /** Environment for the Server process: .env values + Browserless config, never the Dashboard login. */
@@ -87,6 +102,9 @@ module.exports = function create(ctx) {
     const env = { ...process.env };
     delete env.PANEL_PASSWORD;
     delete env.PANEL_USER;
+
+    const { token, host, wsEndpoint } = buildBrowserlessEndpoint();
+
     Object.assign(env, {
       OPENWA_API_KEY: ctx.apiKey,
       OPENWA_SESSION_ID: c.sessionId,
@@ -99,19 +117,12 @@ module.exports = function create(ctx) {
       WEBHOOK_EVENTS: config.get('WEBHOOK_EVENTS'),
       WEBHOOK_URL: ctx.webhookTargetUrl(),
       WA_LICENSE_KEY: ctx.licenseKey || '',
-      BROWSERLESS_TOKEN: (process.env.BROWSERLESS_TOKEN || '').trim(),
-      BROWSERLESS_HOST: (process.env.BROWSERLESS_HOST || 'production-sfo.browserless.io').trim(),
-      WA_BROWSER_WS_ENDPOINT: process.env.BROWSERLESS_TOKEN 
-        ? `wss://${(process.env.BROWSERLESS_HOST || 'production-sfo.browserless.io').trim()}?token=${encodeURIComponent(process.env.BROWSERLESS_TOKEN.trim())}` : '',
+      BROWSERLESS_TOKEN: token,
+      BROWSERLESS_HOST: host,
     });
 
-    // OpenWA Easy API reads WA_BROWSER_WS_ENDPOINT and maps it to browserWSEndpoint.
-    // This makes the remote browser endpoint available to the OpenWA child process.
-    const browserlessToken = env.BROWSERLESS_TOKEN;
-    const browserlessHost = env.BROWSERLESS_HOST || 'production-sfo.browserless.io';
-    if (browserlessToken) {
-      env.WA_BROWSER_WS_ENDPOINT =
-        `wss://${browserlessHost}?token=${encodeURIComponent(browserlessToken)}`;
+    if (wsEndpoint) {
+      env.WA_BROWSER_WS_ENDPOINT = wsEndpoint;
     } else {
       delete env.WA_BROWSER_WS_ENDPOINT;
     }
@@ -119,18 +130,29 @@ module.exports = function create(ctx) {
     const nodeBinDir = path.dirname(process.execPath);
     env.PATH = [nodeBinDir, env.PATH || '/usr/local/bin:/bin:/usr/bin'].filter(Boolean).join(':');
 
-    console.log(
-      'Browserless endpoint configured:',
-      !!env.WA_BROWSER_WS_ENDPOINT
-    );
     console.log('Browserless diagnostics:', {
-        tokenPresent: !!env.BROWSERLESS_TOKEN,
-        host: env.BROWSERLESS_HOST,
-        endpointPresent: !!env.WA_BROWSER_WS_ENDPOINT,
-        endpointStartsCorrectly:
-          env.WA_BROWSER_WS_ENDPOINT?.startsWith('wss://') || false
-      });
+      tokenPresent: !!token,
+      host,
+      endpointPresent: !!wsEndpoint,
+      endpointStartsCorrectly: wsEndpoint.startsWith('wss://'),
+    });
+
     return env;
+  }
+
+  async function verifyBrowserlessReachability(wsEndpoint) {
+    if (!wsEndpoint) {
+      return { ok: false, error: 'BROWSERLESS_TOKEN is not set.' };
+    }
+    try {
+      const puppeteer = require('puppeteer-core');
+      const browser = await puppeteer.connect({ browserWSEndpoint: wsEndpoint });
+      const version = await browser.version();
+      await browser.disconnect();
+      return { ok: true, version };
+    } catch (err) {
+      return { ok: false, error: err && err.message ? err.message : String(err) };
+    }
   }
 
   // --------------------------------------------------------------- utilities ----
@@ -138,7 +160,10 @@ module.exports = function create(ctx) {
     const entry = { ts: new Date().toISOString(), stream, line: line.slice(0, 600) };
     logBuffer.push(entry);
     if (logBuffer.length > LOG_MAX) logBuffer.shift();
-    if (stream === 'err') { lastErrLines.push(entry.line); if (lastErrLines.length > 5) lastErrLines.shift(); }
+    if (stream === 'err') {
+      lastErrLines.push(entry.line);
+      if (lastErrLines.length > 5) lastErrLines.shift();
+    }
     bus.emit('log', entry);
     if (/logged out|logout|unpaired|session (is )?(invalid|expired)|conflict|auth(entication)? failure/i.test(line)) {
       const now = Date.now();
@@ -268,27 +293,6 @@ module.exports = function create(ctx) {
     if (pollTimer.unref) pollTimer.unref();
   }
 
-
-  // async function testBrowserless() {
-  //   try {
-  //     const puppeteer = require('puppeteer-core');
-  
-  //     const token = process.env.BROWSERLESS_TOKEN;
-  //     const host = process.env.BROWSERLESS_HOST || 'production-sfo.browserless.io';
-  
-  //     const browser = await puppeteer.connect({
-  //       browserWSEndpoint:
-  //         `wss://${host}?token=${encodeURIComponent(token)}`
-  //     });
-  
-  //     console.log('[BROWSERLESS TEST] Connected:', await browser.version());
-  
-  //     await browser.disconnect();
-  //   } catch (err) {
-  //     console.error('[BROWSERLESS TEST FAILED]', err.message);
-  //   }
-  // }
-  // testBrowserless();
   // ------------------------------------------------------------ public status ----
   function snapshot() {
     const c = cfg();
@@ -333,40 +337,36 @@ module.exports = function create(ctx) {
       return { ok: false, error: `Something is already answering at ${c.baseUrl}/health (started outside the Dashboard). Stop it first, or just use it.` };
     } catch { /* nothing listening - good */ }
 
+    const { wsEndpoint } = buildBrowserlessEndpoint();
+    if (c.checkBrowserless) {
+      const check = await verifyBrowserlessReachability(wsEndpoint);
+      if (!check.ok) {
+        state.lastError = `Browserless check failed: ${check.error}`;
+        pushLog('err', `Browserless check failed: ${check.error}`);
+        return { ok: false, error: state.lastError };
+      }
+      pushLog('sys', `Browserless verified (${check.version})`);
+    }
+
     fs.mkdirSync(c.workdir, { recursive: true });
     const args = resolveSpawnArgs(c);
     const env = childEnv(c);
 
+    console.log('[MANAGER] Config file:', c.configFile);
+    console.log('[MANAGER] Config exists:', fs.existsSync(c.configFile));
+    console.log('[MANAGER] Command:', c.cmd);
+    console.log('[MANAGER] Arguments:', args);
+
+    try {
+      const packagePath = require.resolve('@open-wa/wa-automate/package.json', { paths: [c.workdir, ctx.appDir] });
+      const pkg = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
+      console.log('[OPENWA VERSION]', pkg.version);
+    } catch (err) {
+      console.log('[OPENWA PACKAGE CHECK FAILED]', err.message);
+    }
+
     stoppingByUser = false;
     try {
-      // if (process.platform === 'win32') {
-      //   const line = [c.cmd, ...args].map(winQuote).join(' ');
-      //   child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], {
-      //     cwd: c.workdir, env, windowsHide: true, windowsVerbatimArguments: true, stdio: ['ignore', 'pipe', 'pipe'],
-      //   });
-      // } else {
-      //   child = spawn(c.cmd, args, { cwd: c.workdir, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
-      // }
-
-      console.log('[MANAGER] Config file:', CONFIG_FILE);
-      console.log('[MANAGER] Config exists:', require('fs').existsSync(CONFIG_FILE));
-      console.log('[MANAGER] Command:', c.cmd);
-      console.log('[MANAGER] Arguments:', args);
-
-      try {
-        const packagePath = require.resolve(
-          '@open-wa/wa-automate/package.json',
-          { paths: [c.workdir] }
-        );
-      
-        console.log('[OPENWA PACKAGE]', packagePath);
-      
-        const pkg = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
-        console.log('[OPENWA VERSION]', pkg.version);
-      } catch (err) {
-        console.log('[OPENWA PACKAGE CHECK FAILED]', err.message);
-      }
-      
       if (process.platform === 'win32') {
         const line = [c.cmd, ...args].map(winQuote).join(' ');
         child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], {
@@ -379,23 +379,6 @@ module.exports = function create(ctx) {
           stdio: ['ignore', 'pipe', 'pipe'],
         });
       }
-      
-      // ADD DIAGNOSTIC HANDLERS HERE
-      child.stdout.on('data', data => {
-        console.log('[OPENWA STDOUT]', data.toString());
-      });
-      
-      child.stderr.on('data', data => {
-        console.error('[OPENWA STDERR]', data.toString());
-      });
-      
-      child.on('error', err => {
-        console.error('[OPENWA SPAWN ERROR]', err);
-      });
-      
-      child.on('close', (code, signal) => {
-        console.error('[OPENWA EXIT]', { code, signal });
-      });
     } catch (e) {
       child = null;
       return { ok: false, error: 'Could not start the Server: ' + e.message };
@@ -410,7 +393,11 @@ module.exports = function create(ctx) {
     activity.add('process_start', `Server started (session "${c.sessionId}", pid ${child.pid})`, { by });
     pushLog('sys', `--- starting: ${c.cmd} ${args.join(' ')}   (work folder: ${c.workdir})`);
 
-    child.on('error', (err) => { state.lastError = err.message; pushLog('sys', 'spawn error: ' + err.message); });
+    child.on('error', (err) => {
+      state.lastError = err.message;
+      pushLog('sys', 'spawn error: ' + err.message);
+    });
+
     child.on('exit', (code, signal) => {
       if (child !== thisChild) return;
       const expected = stoppingByUser;
