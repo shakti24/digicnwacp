@@ -101,6 +101,8 @@ module.exports = function create(ctx) {
       WA_LICENSE_KEY: ctx.licenseKey || '',
       BROWSERLESS_TOKEN: (process.env.BROWSERLESS_TOKEN || '').trim(),
       BROWSERLESS_HOST: (process.env.BROWSERLESS_HOST || 'production-sfo.browserless.io').trim(),
+      WA_BROWSER_WS_ENDPOINT: process.env.BROWSERLESS_TOKEN 
+        ? `wss://${(process.env.BROWSERLESS_HOST || 'production-sfo.browserless.io').trim()}?token=${encodeURIComponent(process.env.BROWSERLESS_TOKEN.trim())}` : '',
     });
 
     // OpenWA Easy API reads WA_BROWSER_WS_ENDPOINT and maps it to browserWSEndpoint.
