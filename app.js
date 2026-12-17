@@ -148,6 +148,48 @@ console.log(source.slice(609, 665).join('\n'));
 
 
 
+const roots = [
+  openwaDir,
+  path.join(
+    path.dirname(openwaDir),
+    'driver-puppeteer'
+  )
+];
+
+for (const root of roots) {
+  console.log('[CALLER SEARCH]', root);
+
+  function searchCaller(dir) {
+    try {
+      for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, item.name);
+
+        if (item.isDirectory()) {
+          searchCaller(full);
+        } else if (/\.(js|cjs|mjs)$/.test(item.name)) {
+          const content = fs.readFileSync(full, 'utf8');
+
+          if (/wsEndpoint|\.connect\(|\.launch\(/i.test(content)) {
+            console.log('[CALLER FOUND]', full);
+
+            content.split('\n').forEach((line, i) => {
+              if (/wsEndpoint|\.connect\(|\.launch\(/i.test(line)) {
+                console.log(`[LINE ${i + 1}]`, line.trim().slice(0, 250));
+              }
+            });
+          }
+        }
+      }
+    } catch (e) {
+      console.log('[CALLER ERROR]', e.message);
+    }
+  }
+
+  searchCaller(root);
+}
+
+
+
 function searchSource(dir) {
   try {
     for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
