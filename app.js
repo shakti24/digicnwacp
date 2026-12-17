@@ -23,6 +23,19 @@ console.log('[ENV] expected npx:', path.join(path.dirname(process.execPath), 'np
 console.log('[ENV] PATH:', process.env.PATH);
 console.log('[ENV] OPENWA_CMD:', process.env.OPENWA_CMD || '(not set, defaults to npx)');
 
+const os = require('os'); // add at top if not already imported
+
+const mem = process.memoryUsage();
+console.log('[DIAG] RSS MB:', Math.round(mem.rss / 1024 / 1024), 'HeapUsed MB:', Math.round(mem.heapUsed / 1024 / 1024));
+console.log('[DIAG] Free/Total RAM MB:', Math.round(os.freemem() / 1024 / 1024), '/', Math.round(os.totalmem() / 1024 / 1024));
+console.log('[DIAG] BROWSERLESS_TOKEN set:', Boolean((process.env.BROWSERLESS_TOKEN || '').trim()));
+console.log('[DIAG] BROWSERLESS_HOST:', process.env.BROWSERLESS_HOST || 'production-sfo.browserless.io');
+console.log('[DIAG] OPENWA_CMD:', process.env.OPENWA_CMD || 'npx');
+console.log('[DIAG] OPENWA_CMD_ARGS:', process.env.OPENWA_CMD_ARGS || '@open-wa/wa-automate');
+
+
+
+
 const config = require('./config');
 const outbound = require('./outbound');
 config.load();
