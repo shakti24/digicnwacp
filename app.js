@@ -69,6 +69,41 @@ for (const dir of searchPaths) {
 }
 
 
+const openwaDir =
+  '/home/u152030782/domains/dgbp.online/.npm/_npx/21fe510f43113ad2/node_modules/@open-wa/wa-automate';
+
+function searchSource(dir) {
+  try {
+    for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, item.name);
+
+      if (item.isDirectory()) {
+        searchSource(full);
+      } else if (/\.(js|mjs|cjs)$/.test(item.name)) {
+        const content = fs.readFileSync(full, 'utf8');
+
+        if (/browserWSEndpoint|browserWSEndpoint|browserWSEndpoint/i.test(content)) {
+          console.log('[BROWSER CONFIG SOURCE]', full);
+
+          const lines = content.split('\n');
+          lines.forEach((line, i) => {
+            if (/browserWSEndpoint|browserWSEndpoint/i.test(line)) {
+              console.log(`[LINE ${i + 1}]`, line.trim().slice(0, 300));
+            }
+          });
+        }
+      }
+    }
+  } catch (err) {
+    console.log('[SOURCE SEARCH ERROR]', err.message);
+  }
+}
+
+searchSource(openwaDir);
+
+/**************************/
+
+
 const APP_NAME = 'DigiCN WACP';
 const PANEL_HOST = config.get('PANEL_HOST');
 const PANEL_PORT = config.num('PANEL_PORT');
