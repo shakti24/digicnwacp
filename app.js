@@ -16,182 +16,24 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const os = require('os');
 const { spawn } = require('child_process');
-
-
-const { spawnSync } = require('child_process');
-
-// Actual domain directory
-const domainDir = '/home/u152030782/domains/dgbp.online';
-
-// 1. Chromium libraries (same directory as app.js)
-const chromeLibDir = path.join(__dirname, 'chrome-libs');
-
-console.log('[Chrome] App directory:', __dirname);
-console.log('[Chrome] Library directory:', chromeLibDir);
-
-// Check library files
-for (const file of [
-  'libatk-bridge-2.0.so.0',
-  'libatspi.so.0'
-]) {
-  const fullPath = path.join(chromeLibDir, file);
-
-  // console.log(
-  //   `[Chrome] ${file}:`,
-  //   fs.existsSync(fullPath) ? 'EXISTS' : 'MISSING'
-  // );
-}
-
-// Set library path before launching Chromium
-if (fs.existsSync(chromeLibDir)) {
-  process.env.LD_LIBRARY_PATH = [
-    chromeLibDir,
-    process.env.LD_LIBRARY_PATH || ''
-  ].filter(Boolean).join(':');
-
-  console.log('[Chrome] Local libraries enabled');
-} else {
-  console.log('[Chrome] Library directory does not exist');
-}
-
-// 2. Read browser configuration
-const browserChoicePath = path.join(
-  domainDir,
-  '.cache',
-  'open-wa',
-  'browser-choice.json'
-);
-
-if (!fs.existsSync(browserChoicePath)) {
-  throw new Error(
-    '[Chrome] Browser config missing: ' + browserChoicePath
-  );
-}
-
-const browserChoice = JSON.parse(
-  fs.readFileSync(browserChoicePath, 'utf8')
-);
-
-console.log('[Chrome] Executable:', browserChoice.executablePath);
-
-// 3. Check Chromium dependencies
-const result = spawnSync('ldd', [browserChoice.executablePath], {
-  encoding: 'utf8',
-  timeout: 15000,
-  env: process.env
-});
-
-console.log('[Chrome] Dependency check:');
-
-if (result.error) {
-  console.log('[Chrome] ldd error:', result.error.message);
-} else {
-  //console.log(result.stdout);
-
-  if (result.stdout && result.stdout.includes('not found')) {
-    console.log('[Chrome] Some libraries are still missing.');
-  } else if (result.status === 0) {
-    console.log('[Chrome] All dependencies appear resolved.');
-  }
-}
-
-// 4. Chromium starts and returns HTML containing Example Domain.
-// const chromeTest = spawnSync(
-//   browserChoice.executablePath,
-//   [
-//     '--headless=new',
-//     '--no-sandbox',
-//     '--disable-gpu',
-//     '--disable-dev-shm-usage',
-//     '--disable-software-rasterizer',
-//     '--disable-extensions',
-//     '--disable-background-networking',
-//     '--disable-default-apps',
-//     '--disable-sync',
-//     '--disable-features=MediaRouter',
-//     '--disable-breakpad',
-//     '--no-zygote',
-//     '--single-process',
-//     '--no-first-run',
-//     '--no-default-browser-check',
-//     '--disable-crash-reporter',
-//     '--dump-dom',
-//     'data:text/html,<h1>Chrome Working</h1>'
-//   ],
-//   {
-//     encoding: 'utf8',
-//     timeout: 20000,
-//     env: {
-//       ...process.env,
-//       DBUS_SESSION_BUS_ADDRESS: 'disabled:'
-//     },
-//     maxBuffer: 1024 * 1024
-//   }
-// );
-
-// console.log('[Chrome] Status:', chromeTest.status);
-// console.log('[Chrome] Signal:', chromeTest.signal);
-// console.log('[Chrome] Error:', chromeTest.error?.message);
-// console.log('[Chrome] Output:', chromeTest.stdout);
-// console.log('[Chrome] Stderr:', chromeTest.stderr?.slice(-2000));
-
-// const chromeTest = spawnSync(
-//   browserChoice.executablePath,
-//   [
-//     '--headless',
-//     '--no-sandbox',
-//     '--disable-setuid-sandbox',
-//     '--disable-gpu',
-//     '--disable-dev-shm-usage',
-//     '--disable-extensions',
-//     '--disable-background-networking',
-//     '--disable-breakpad',
-//     '--no-first-run',
-//     '--no-default-browser-check',
-//     '--disable-features=MediaRouter',
-//     '--dump-dom',
-//     'data:text/html,<h1>Chrome Working</h1>'
-//   ],
-//   {
-//     encoding: 'utf8',
-//     timeout: 60000,
-//     env: {
-//       ...process.env,
-//       DBUS_SESSION_BUS_ADDRESS: ''
-//     },
-//     maxBuffer: 2 * 1024 * 1024
-//   }
-// );
-
-// console.log('[Chrome] Status:', chromeTest.status);
-// console.log('[Chrome] Signal:', chromeTest.signal);
-// console.log('[Chrome] Error:', chromeTest.error?.message);
-// console.log('[Chrome] Output:', chromeTest.stdout);
-// console.log('[Chrome] Stderr beginning:', chromeTest.stderr?.slice(0, 5000));
-// console.log('[Chrome] Stderr ending:', chromeTest.stderr?.slice(-2000));
-
-// for (const file of [
-//   '/sys/fs/cgroup/memory.max',
-//   '/sys/fs/cgroup/memory/memory.limit_in_bytes',
-//   '/proc/self/status'
-// ]) {
-//   try {
-//     console.log('\n[System]', file);
-//     console.log(fs.readFileSync(file, 'utf8').slice(0, 2000));
-//   } catch (e) {
-//     console.log('[System] Not accessible:', file);
-//   }
-// }
-
-console.log("=================================================");
 
 
 
 const config = require('./config');
 const outbound = require('./outbound');
 config.load();
+
+// Browserless remote Chrome: OpenWA's child process inherits this environment.
+// Keep the token in Hostinger's environment variables; never expose it to the browser.
+const browserlessToken = process.env.BROWSERLESS_TOKEN;
+if (!browserlessToken) {
+  console.error('[Browserless] BROWSERLESS_TOKEN is missing; OpenWA cannot connect to remote Chrome.');
+} else {
+  process.env.WA_BROWSER_WS_ENDPOINT =
+    `wss://production-sfo.browserless.io?token=${encodeURIComponent(browserlessToken)}`;
+  console.log('[Browserless] Remote Chrome endpoint configured for OpenWA.');
+}
 const createdFiles = config.ensureFiles();
 if (createdFiles.length) config.reload();
 const generatedSecrets = config.ensureSecrets();
