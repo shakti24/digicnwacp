@@ -15,7 +15,8 @@ const { execSync } = require('child_process');
 
 // Hostinger shared hosting: load locally supplied Chrome .so dependencies
 // from ./chrome-lib (the folder beside this server.js file).
-const CHROME_LIB_DIR = path.join(__dirname, 'chrome-lib');
+// '/home/u152030782/domains/dgbp.online/last-source/
+const CHROME_LIB_DIR = path.join(__dirname, 'chrome-libs');
 if (process.platform === 'linux' && fs.existsSync(CHROME_LIB_DIR)) {
   const existingLdPath = process.env.LD_LIBRARY_PATH || '';
   const paths = [CHROME_LIB_DIR, ...existingLdPath.split(path.delimiter).filter(Boolean)];
