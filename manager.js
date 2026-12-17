@@ -348,8 +348,8 @@ module.exports = function create(ctx) {
       //   child = spawn(c.cmd, args, { cwd: c.workdir, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
       // }
 
-      console.log('[MANAGER] Config file:', c.configPath);
-      console.log('[MANAGER] Config exists:', require('fs').existsSync(c.configPath));
+      console.log('[MANAGER] Config file:', CONFIG_FILE);
+      console.log('[MANAGER] Config exists:', require('fs').existsSync(CONFIG_FILE));
       console.log('[MANAGER] Command:', c.cmd);
       console.log('[MANAGER] Arguments:', args);
 
