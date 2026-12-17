@@ -72,14 +72,6 @@ console.log('[WA CONFIG] 08 - Browserless configured:', {
   host: browserlessHost,
 });
 
-import puppeteer from "puppeteer";
-
-if (process.env.WA_BROWSER_WS_ENDPOINT) {
-  puppeteer.launch = () =>
-    puppeteer.connect({
-      browserWSEndpoint: process.env.WA_BROWSER_WS_ENDPOINT,
-    });
-}
 
 if (browserlessToken) {
   // OpenWA config property (also supplied to the Easy API through WA_BROWSER_WS_ENDPOINT).
