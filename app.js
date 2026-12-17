@@ -103,6 +103,42 @@ function inspectOpenWA(dir) {
 
 inspectOpenWA(openwaDir);
 
+
+const driverDir =
+  '/home/u152030782/domains/dgbp.online/.npm/_npx/21fe510f43113ad2/node_modules/@open-wa/driver-puppeteer';
+
+console.log('[DRIVER INSPECT] Directory exists:', fs.existsSync(driverDir));
+
+function inspectDriver(dir) {
+  if (!fs.existsSync(dir)) return;
+
+  try {
+    for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, item.name);
+
+      if (item.isDirectory()) {
+        inspectDriver(full);
+      } else if (/\.(js|cjs|mjs)$/.test(item.name)) {
+        const content = fs.readFileSync(full, 'utf8');
+        if (/browserWSEndpoint|\.connect\(|\.launch\(/i.test(content)) {
+          console.log('[DRIVER SOURCE]', full);
+
+          content.split('\n').forEach((line, i) => {
+            if (/browserWSEndpoint|\.connect\(|\.launch\(/i.test(line)) {
+              console.log(`[LINE ${i + 1}]`, line.trim().slice(0, 300));
+            }
+          });
+        }
+      }
+    }
+  } catch (e) {
+    console.log('[DRIVER INSPECT ERROR]', e.message);
+  }
+}
+
+inspectDriver(driverDir);
+
+
 function searchSource(dir) {
   try {
     for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
