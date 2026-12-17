@@ -31,37 +31,37 @@ const migrated = platform.load().moved;
 
 
 
-console.log('[OPENWA INSPECT] Starting package search');
+// console.log('[OPENWA INSPECT] Starting package search');
 
-const searchPaths = [
-  path.join(process.env.HOME || '', '.npm', '_npx'),
-  path.join(process.cwd(), 'node_modules'),
-];
+// const searchPaths = [
+//   path.join(process.env.HOME || '', '.npm', '_npx'),
+//   path.join(process.cwd(), 'node_modules'),
+// ];
 
-function findOpenWAPackage(dir, depth = 0) {
-  if (!fs.existsSync(dir) || depth > 6) return;
+// function findOpenWAPackage(dir, depth = 0) {
+//   if (!fs.existsSync(dir) || depth > 6) return;
 
-  try {
-    const pkg = path.join(dir, '@open-wa', 'wa-automate', 'package.json');
+//   try {
+//     const pkg = path.join(dir, '@open-wa', 'wa-automate', 'package.json');
 
-    if (fs.existsSync(pkg)) {
-      const data = JSON.parse(fs.readFileSync(pkg, 'utf8'));
-      console.log('[OPENWA FOUND]', pkg);
-      console.log('[OPENWA VERSION]', data.version);
-      return true;
-    }
+//     if (fs.existsSync(pkg)) {
+//       const data = JSON.parse(fs.readFileSync(pkg, 'utf8'));
+//       console.log('[OPENWA FOUND]', pkg);
+//       console.log('[OPENWA VERSION]', data.version);
+//       return true;
+//     }
 
-    for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
-      if (item.isDirectory()) {
-        if (findOpenWAPackage(path.join(dir, item.name), depth + 1)) {
-          return true;
-        }
-      }
-    }
-  } catch (_) {}
+//     for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+//       if (item.isDirectory()) {
+//         if (findOpenWAPackage(path.join(dir, item.name), depth + 1)) {
+//           return true;
+//         }
+//       }
+//     }
+//   } catch (_) {}
 
-  return false;
-}
+//   return false;
+// }
 
 // for (const dir of searchPaths) {
 //   console.log('[OPENWA SEARCH]', dir);
@@ -72,89 +72,89 @@ function findOpenWAPackage(dir, depth = 0) {
 // const openwaDir =
 //   '/home/u152030782/domains/dgbp.online/.npm/_npx/21fe510f43113ad2/node_modules/@open-wa/wa-automate';
 
-const openwaDir =
-  '/home/u152030782/domains/dgbp.online/.npm/_npx/21fe510f43113ad2/node_modules/@open-wa/wa-automate';
+// const openwaDir =
+//   '/home/u152030782/domains/dgbp.online/.npm/_npx/21fe510f43113ad2/node_modules/@open-wa/wa-automate';
 
-function inspectOpenWA(dir) {
-  try {
-    for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, item.name);
+// function inspectOpenWA(dir) {
+//   try {
+//     for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+//       const full = path.join(dir, item.name);
 
-      if (item.isDirectory()) {
-        inspectOpenWA(full);
-      } else if (item.name.endsWith('.js')) {
-        const content = fs.readFileSync(full, 'utf8');
+//       if (item.isDirectory()) {
+//         inspectOpenWA(full);
+//       } else if (item.name.endsWith('.js')) {
+//         const content = fs.readFileSync(full, 'utf8');
 
-        if (/browserWSEndpoint|browserWSEndpoint/.test(content)) {
-          console.log('[OPENWA SOURCE]', full);
+//         if (/browserWSEndpoint|browserWSEndpoint/.test(content)) {
+//           console.log('[OPENWA SOURCE]', full);
 
-          content.split('\n').forEach((line, i) => {
-            if (/browserWSEndpoint|browserWSEndpoint/.test(line)) {
-              console.log(`[LINE ${i + 1}]`, line.trim().slice(0, 250));
-            }
-          });
-        }
-      }
-    }
-  } catch (e) {
-    console.log('[INSPECT ERROR]', e.message);
-  }
-}
+//           content.split('\n').forEach((line, i) => {
+//             if (/browserWSEndpoint|browserWSEndpoint/.test(line)) {
+//               console.log(`[LINE ${i + 1}]`, line.trim().slice(0, 250));
+//             }
+//           });
+//         }
+//       }
+//     }
+//   } catch (e) {
+//     console.log('[INSPECT ERROR]', e.message);
+//   }
+// }
 
-//inspectOpenWA(openwaDir);
-
-
-const driverDir =
-  '/home/u152030782/domains/dgbp.online/.npm/_npx/21fe510f43113ad2/node_modules/@open-wa/driver-puppeteer';
-
-//console.log('[DRIVER INSPECT] Directory exists:', fs.existsSync(driverDir));
-
-function inspectDriver(dir) {
-  if (!fs.existsSync(dir)) return;
-
-  try {
-    for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, item.name);
-
-      if (item.isDirectory()) {
-        inspectDriver(full);
-      } else if (/\.(js|cjs|mjs)$/.test(item.name)) {
-        const content = fs.readFileSync(full, 'utf8');
-        if (/browserWSEndpoint|\.connect\(|\.launch\(/i.test(content)) {
-          console.log('[DRIVER SOURCE]', full);
-
-          content.split('\n').forEach((line, i) => {
-            if (/browserWSEndpoint|\.connect\(|\.launch\(/i.test(line)) {
-              console.log(`[LINE ${i + 1}]`, line.trim().slice(0, 300));
-            }
-          });
-        }
-      }
-    }
-  } catch (e) {
-    console.log('[DRIVER INSPECT ERROR]', e.message);
-  }
-}
-
-//inspectDriver(driverDir);
-
-const driverFile =
-  '/home/u152030782/domains/dgbp.online/.npm/_npx/21fe510f43113ad2/node_modules/@open-wa/driver-puppeteer/dist/index.cjs';
-
-const source = fs.readFileSync(driverFile, 'utf8').split('\n');
-
-//console.log('[DRIVER CONTEXT 610-665]');
-//console.log(source.slice(609, 665).join('\n'));
+// //inspectOpenWA(openwaDir);
 
 
+// const driverDir =
+//   '/home/u152030782/domains/dgbp.online/.npm/_npx/21fe510f43113ad2/node_modules/@open-wa/driver-puppeteer';
 
-const roots = [
-  openwaDir,
-  path.join(
-    path.dirname(openwaDir),
-    'driver-puppeteer'
-  )
-];
+// //console.log('[DRIVER INSPECT] Directory exists:', fs.existsSync(driverDir));
+
+// function inspectDriver(dir) {
+//   if (!fs.existsSync(dir)) return;
+
+//   try {
+//     for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+//       const full = path.join(dir, item.name);
+
+//       if (item.isDirectory()) {
+//         inspectDriver(full);
+//       } else if (/\.(js|cjs|mjs)$/.test(item.name)) {
+//         const content = fs.readFileSync(full, 'utf8');
+//         if (/browserWSEndpoint|\.connect\(|\.launch\(/i.test(content)) {
+//           console.log('[DRIVER SOURCE]', full);
+
+//           content.split('\n').forEach((line, i) => {
+//             if (/browserWSEndpoint|\.connect\(|\.launch\(/i.test(line)) {
+//               console.log(`[LINE ${i + 1}]`, line.trim().slice(0, 300));
+//             }
+//           });
+//         }
+//       }
+//     }
+//   } catch (e) {
+//     console.log('[DRIVER INSPECT ERROR]', e.message);
+//   }
+// }
+
+// //inspectDriver(driverDir);
+
+// const driverFile =
+//   '/home/u152030782/domains/dgbp.online/.npm/_npx/21fe510f43113ad2/node_modules/@open-wa/driver-puppeteer/dist/index.cjs';
+
+// const source = fs.readFileSync(driverFile, 'utf8').split('\n');
+
+// //console.log('[DRIVER CONTEXT 610-665]');
+// //console.log(source.slice(609, 665).join('\n'));
+
+
+
+// const roots = [
+//   openwaDir,
+//   path.join(
+//     path.dirname(openwaDir),
+//     'driver-puppeteer'
+//   )
+// ];
 
 // for (const root of roots) {
 //   console.log('[CALLER SEARCH]', root);
@@ -214,32 +214,32 @@ const roots = [
 // }
 
 
-function searchSource(dir) {
-  try {
-    for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, item.name);
+// function searchSource(dir) {
+//   try {
+//     for (const item of fs.readdirSync(dir, { withFileTypes: true })) {
+//       const full = path.join(dir, item.name);
 
-      if (item.isDirectory()) {
-        searchSource(full);
-      } else if (/\.(js|mjs|cjs)$/.test(item.name)) {
-        const content = fs.readFileSync(full, 'utf8');
+//       if (item.isDirectory()) {
+//         searchSource(full);
+//       } else if (/\.(js|mjs|cjs)$/.test(item.name)) {
+//         const content = fs.readFileSync(full, 'utf8');
 
-        if (/browserWSEndpoint|browserWSEndpoint|browserWSEndpoint/i.test(content)) {
-          console.log('[BROWSER CONFIG SOURCE]', full);
+//         if (/browserWSEndpoint|browserWSEndpoint|browserWSEndpoint/i.test(content)) {
+//           console.log('[BROWSER CONFIG SOURCE]', full);
 
-          const lines = content.split('\n');
-          lines.forEach((line, i) => {
-            if (/browserWSEndpoint|browserWSEndpoint/i.test(line)) {
-              console.log(`[LINE ${i + 1}]`, line.trim().slice(0, 300));
-            }
-          });
-        }
-      }
-    }
-  } catch (err) {
-    console.log('[SOURCE SEARCH ERROR]', err.message);
-  }
-}
+//           const lines = content.split('\n');
+//           lines.forEach((line, i) => {
+//             if (/browserWSEndpoint|browserWSEndpoint/i.test(line)) {
+//               console.log(`[LINE ${i + 1}]`, line.trim().slice(0, 300));
+//             }
+//           });
+//         }
+//       }
+//     }
+//   } catch (err) {
+//     console.log('[SOURCE SEARCH ERROR]', err.message);
+//   }
+// }
 
 //searchSource(openwaDir);
 
