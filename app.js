@@ -189,6 +189,30 @@ for (const root of roots) {
 }
 
 
+const runtimeFile =
+  '/home/u152030782/domains/dgbp.online/.npm/_npx/21fe510f43113ad2/node_modules/@open-wa/wa-automate/dist/cli-runtime-p3ZMWazB.cjs';
+
+const runtime = fs.readFileSync(runtimeFile, 'utf8');
+
+for (const term of [
+  'PuppeteerDriver',
+  'driver.launch',
+  'driver.connect',
+  'browserWSEndpoint',
+  'wsEndpoint',
+  'Browser executable'
+]) {
+  const index = runtime.indexOf(term);
+
+  console.log('\n[RUNTIME SEARCH]', term, 'Position:', index);
+
+  if (index >= 0) {
+    console.log(
+      runtime.slice(Math.max(0, index - 700), index + 1200)
+    );
+  }
+}
+
 
 function searchSource(dir) {
   try {
