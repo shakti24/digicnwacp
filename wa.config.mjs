@@ -63,6 +63,10 @@ if (browserlessToken) {
     `wss://${browserlessHost}?token=${encodeURIComponent(browserlessToken)}`;
 }
 
+console.log("OPENWA BROWSER CONFIG:", {
+  browserWSEndpoint: !!config.browserWSEndpoint
+});
+
 if (flag("OPENWA_DASHBOARD", "server.builtinDashboard", "false")) {
   config.dashboard = !0;
   config.dashboardPort = Number(pick("OPENWA_DASHBOARD_PORT", "server.builtinDashboardPort", "3002"));
