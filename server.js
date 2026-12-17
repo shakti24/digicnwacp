@@ -14,7 +14,9 @@ const os = require('os');
 const { execSync } = require('child_process');
 const puppeteer = require('puppeteer');
 
-const PORT = process.env.PORT || 3000;
+// Hosting panels (Hostinger Node.js app, Passenger, PM2, etc.) hand us the port via env.
+const PORT = process.env.PORT || process.env.APP_PORT || 3000;
+const HOST = process.env.HOST || '0.0.0.0'; // 0.0.0.0 = reachable from outside, not just localhost
 const LOG_FILE = 'debug.log';
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
@@ -303,7 +305,8 @@ document.getElementById('go').onclick = () => {
     selector: document.getElementById('selector').value,
     wait: document.getElementById('wait').value,
   });
-  const es = new EventSource('/run?' + q);
+  // works even if the app is mounted under a sub-path like /diag
+  const es = new EventSource(location.pathname.replace(/[/]$/, '') + '/run?' + q);
   es.onmessage = (ev) => {
     const d = JSON.parse(ev.data);
     if (d.done) { es.close(); return; }
@@ -327,13 +330,39 @@ let running = false;
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
+  const isHealth = /\/health\/?$/.test(url.pathname);
+  const isRun = /\/run\/?$/.test(url.pathname);
 
-  if (url.pathname === '/') {
+  // Quick "is the app alive" check for the host/proxy
+  if (isHealth) {
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    return res.end('ok');
+  }
+  if (/favicon\.ico$/.test(url.pathname)) {
+    res.writeHead(204);
+    return res.end();
+  }
+
+  // Optional password (set DIAG_PASSWORD). Strongly recommended on a public server:
+  // this page shows system info and can open any URL in Chrome.
+  if (process.env.DIAG_PASSWORD) {
+    const given = Buffer.from((req.headers.authorization || '').split(' ')[1] || '', 'base64')
+      .toString()
+      .split(':')
+      .slice(1)
+      .join(':');
+    if (given !== process.env.DIAG_PASSWORD) {
+      res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="Diagnostics"' });
+      return res.end('Authentication required');
+    }
+  }
+
+  if (!isRun) {
     res.writeHead(200, { 'Content-Type': 'text/html' });
     return res.end(PAGE);
   }
 
-  if (url.pathname === '/run') {
+  if (isRun) {
     res.writeHead(200, {
       'Content-Type': 'text/event-stream',
       'Cache-Control': 'no-cache',
@@ -341,6 +370,9 @@ const server = http.createServer(async (req, res) => {
       'X-Accel-Buffering': 'no',
     });
     const send = (obj) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
+    // Keep-alive ping so proxies (nginx/LiteSpeed/Cloudflare) don't close the stream during long steps
+    const keepAlive = setInterval(() => res.write(': ping\n\n'), 15000);
+    res.on('close', () => clearInterval(keepAlive));
 
     if (running) {
       send({ level: 'fail', msg: 'A run is already in progress. Wait for it to finish.', t: '0.0' });
@@ -371,6 +403,7 @@ const server = http.createServer(async (req, res) => {
       await runDiagnostics(opts, emit);
     } finally {
       running = false;
+      clearInterval(keepAlive);
       res.end();
     }
     return;
@@ -400,5 +433,18 @@ if (process.argv.includes('--once')) {
   };
   runDiagnostics(defaultOpts(), emit).then(() => process.exit(0));
 } else {
-  server.listen(PORT, () => console.log(`Open http://localhost:${PORT}  (log file: ${LOG_FILE})`));
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(`Port ${PORT} is already in use. Stop the other process or set a different PORT.`);
+    } else if (err.code === 'EACCES') {
+      console.error(`No permission to use port ${PORT} (ports below 1024 need root). Use a higher PORT.`);
+    } else {
+      console.error('Server error:', err);
+    }
+    process.exit(1);
+  });
+  server.listen(PORT, HOST, () => {
+    console.log(`Listening on ${HOST}:${PORT}  (env PORT=${process.env.PORT || 'not set, using default'})`);
+    console.log(`Health check: /health | Log file: ${LOG_FILE} | Password protection: ${process.env.DIAG_PASSWORD ? 'ON' : 'OFF'}`);
+  });
 }
