@@ -15,6 +15,12 @@ const fs = require('fs');
 const path = require('path');
 const config = require('./config');
 
+const packagePath = require.resolve('@open-wa/wa-automate/package.json', {
+  paths: [c.workdir]
+});
+
+console.log('[OPENWA PACKAGE]', packagePath);
+
 module.exports = function create(ctx) {
   const activity = ctx.activity;
 
@@ -133,6 +139,19 @@ module.exports = function create(ctx) {
     return env;
   }
 
+  try {
+    const packagePath = require.resolve(
+      '@open-wa/wa-automate/package.json',
+      { paths: [c.workdir] }
+    );
+  
+    console.log('[OPENWA PACKAGE]', packagePath);
+  
+    const pkg = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
+    console.log('[OPENWA VERSION]', pkg.version);
+  } catch (err) {
+    console.log('[OPENWA PACKAGE CHECK FAILED]', err.message);
+  }
   // --------------------------------------------------------------- utilities ----
   function pushLog(stream, line) {
     const entry = { ts: new Date().toISOString(), stream, line: line.slice(0, 600) };
