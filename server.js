@@ -12,6 +12,22 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execSync } = require('child_process');
+
+// Hostinger shared hosting: load locally supplied Chrome .so dependencies
+// from ./chrome-lib (the folder beside this server.js file).
+const CHROME_LIB_DIR = path.join(__dirname, 'chrome-lib');
+if (process.platform === 'linux' && fs.existsSync(CHROME_LIB_DIR)) {
+  const existingLdPath = process.env.LD_LIBRARY_PATH || '';
+  const paths = [CHROME_LIB_DIR, ...existingLdPath.split(path.delimiter).filter(Boolean)];
+  process.env.LD_LIBRARY_PATH = [...new Set(paths)].join(path.delimiter);
+  console.log('[Chrome libs] Using:', CHROME_LIB_DIR);
+  console.log('[Chrome libs] LD_LIBRARY_PATH:', process.env.LD_LIBRARY_PATH);
+} else if (process.platform === 'linux') {
+  console.warn('[Chrome libs] Folder not found:', CHROME_LIB_DIR);
+}
+
+// Require Puppeteer after setting LD_LIBRARY_PATH so Chrome child processes
+// inherit the local library path when Puppeteer launches them.
 const puppeteer = require('puppeteer');
 
 const PORT = process.env.PORT || 3000;
@@ -162,6 +178,8 @@ async function runDiagnostics(opts, emit) {
     // 3. Chrome version + shared libraries ----------------------------------
     await step('Chrome runs & shared libraries (.so) present', async () => {
       if (isLinux) {
+        log('info', `Local Chrome library folder: ${CHROME_LIB_DIR} (${fs.existsSync(CHROME_LIB_DIR) ? 'found' : 'not found'})`);
+        log('info', `LD_LIBRARY_PATH: ${process.env.LD_LIBRARY_PATH || '(not set)'}`);
         const missing = sh(`ldd "${chromePath}" 2>&1 | grep "not found"`);
         if (missing && !missing.startsWith('ERR')) {
           log('fail', 'Missing libraries:\n' + missing);
