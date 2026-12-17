@@ -15,8 +15,6 @@ const fs = require('fs');
 const path = require('path');
 const config = require('./config');
 
-console.log('[OPENWA PACKAGE]', packagePath);
-
 module.exports = function create(ctx) {
   const activity = ctx.activity;
 
