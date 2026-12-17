@@ -16,9 +16,6 @@
     "@open-wa/driver-puppeteer": "5.15.2",
     "puppeteer-core": "^23.0.0"
   },
-"optionalDependencies": {
-  "qrcode": "^1.5.4"
-}
   "optionalDependencies": {
     "qrcode": "^1.5.4"
   }
