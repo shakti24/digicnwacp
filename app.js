@@ -63,10 +63,10 @@ function findOpenWAPackage(dir, depth = 0) {
   return false;
 }
 
-for (const dir of searchPaths) {
-  console.log('[OPENWA SEARCH]', dir);
-  if (findOpenWAPackage(dir)) break;
-}
+// for (const dir of searchPaths) {
+//   console.log('[OPENWA SEARCH]', dir);
+//   if (findOpenWAPackage(dir)) break;
+// }
 
 
 // const openwaDir =
@@ -101,7 +101,7 @@ function inspectOpenWA(dir) {
   }
 }
 
-inspectOpenWA(openwaDir);
+//inspectOpenWA(openwaDir);
 
 
 const driverDir =
@@ -136,7 +136,7 @@ function inspectDriver(dir) {
   }
 }
 
-inspectDriver(driverDir);
+//inspectDriver(driverDir);
 
 const driverFile =
   '/home/u152030782/domains/dgbp.online/.npm/_npx/21fe510f43113ad2/node_modules/@open-wa/driver-puppeteer/dist/index.cjs';
@@ -185,33 +185,33 @@ for (const root of roots) {
     }
   }
 
-  searchCaller(root);
+  //searchCaller(root);
 }
 
 
-const runtimeFile =
-  '/home/u152030782/domains/dgbp.online/.npm/_npx/21fe510f43113ad2/node_modules/@open-wa/wa-automate/dist/cli-runtime-p3ZMWazB.cjs';
+// const runtimeFile =
+//   '/home/u152030782/domains/dgbp.online/.npm/_npx/21fe510f43113ad2/node_modules/@open-wa/wa-automate/dist/cli-runtime-p3ZMWazB.cjs';
 
-const runtime = fs.readFileSync(runtimeFile, 'utf8');
+// const runtime = fs.readFileSync(runtimeFile, 'utf8');
 
-for (const term of [
-  'PuppeteerDriver',
-  'driver.launch',
-  'driver.connect',
-  'browserWSEndpoint',
-  'wsEndpoint',
-  'Browser executable'
-]) {
-  const index = runtime.indexOf(term);
+// for (const term of [
+//   'PuppeteerDriver',
+//   'driver.launch',
+//   'driver.connect',
+//   'browserWSEndpoint',
+//   'wsEndpoint',
+//   'Browser executable'
+// ]) {
+//   const index = runtime.indexOf(term);
 
-  console.log('\n[RUNTIME SEARCH]', term, 'Position:', index);
+//   console.log('\n[RUNTIME SEARCH]', term, 'Position:', index);
 
-  if (index >= 0) {
-    console.log(
-      runtime.slice(Math.max(0, index - 700), index + 1200)
-    );
-  }
-}
+//   if (index >= 0) {
+//     console.log(
+//       runtime.slice(Math.max(0, index - 700), index + 1200)
+//     );
+//   }
+// }
 
 
 function searchSource(dir) {
@@ -241,7 +241,7 @@ function searchSource(dir) {
   }
 }
 
-searchSource(openwaDir);
+//searchSource(openwaDir);
 
 /**************************/
 
