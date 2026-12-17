@@ -1,13 +1,14 @@
 {
-  "name": "puppeteer-chrome-test",
+  "name": "hostinger-chrome-whatsapp-test",
   "version": "1.0.0",
-  "description": "Minimal Node site that launches Chrome via Puppeteer",
+  "private": true,
+  "description": "Minimal persistent Puppeteer Chrome and WhatsApp Web QR diagnostic for Hostinger",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test:chrome": "node server.js --once"
   },
   "dependencies": {
-    "@puppeteer/browsers": "^2.10.0",
     "puppeteer": "^24.0.0"
   }
 }
