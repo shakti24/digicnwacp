@@ -11,29 +11,15 @@
  * The API key and webhook secret never reach the browser.
  */
 
-
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 
-
-
 const config = require('./config');
 const outbound = require('./outbound');
 config.load();
-
-// Browserless remote Chrome: OpenWA's child process inherits this environment.
-// Keep the token in Hostinger's environment variables; never expose it to the browser.
-const browserlessToken = process.env.BROWSERLESS_TOKEN;
-if (!browserlessToken) {
-  console.error('[Browserless] BROWSERLESS_TOKEN is missing; OpenWA cannot connect to remote Chrome.');
-} else {
-  process.env.WA_BROWSER_WS_ENDPOINT =
-    `wss://production-sfo.browserless.io?token=${encodeURIComponent(browserlessToken)}`;
-  console.log('[Browserless] Remote Chrome endpoint configured for OpenWA.');
-}
 const createdFiles = config.ensureFiles();
 if (createdFiles.length) config.reload();
 const generatedSecrets = config.ensureSecrets();
@@ -42,6 +28,34 @@ const syslog = require('./syslog');
 const platform = require('./platform');
 const phone = require('./phone');
 const migrated = platform.load().moved;
+
+// Optional Browserless helper if this process ever needs a remote Puppeteer connection
+const BROWSERLESS_TOKEN = process.env.BROWSERLESS_TOKEN || '';
+
+async function connectBrowserless(puppeteer, log = console.log, step = async (_name, fn) => fn()) {
+  if (!BROWSERLESS_TOKEN) {
+    throw new Error('BROWSERLESS_TOKEN is missing from environment variables');
+  }
+
+  let browser;
+  await step('Connect to remote browser via Puppeteer', async () => {
+    browser = await puppeteer.connect({
+      browserWSEndpoint: `wss://production-sfo.browserless.io?token=${encodeURIComponent(BROWSERLESS_TOKEN)}`,
+      defaultViewport: {
+        width: 1280,
+        height: 800,
+      },
+    });
+
+    log('info', `Connected to remote browser: ${await browser.version()}`);
+
+    browser.on('disconnected', () => {
+      log('warn', 'Remote browser disconnected');
+    });
+  });
+
+  return browser;
+}
 
 const APP_NAME = 'DigiCN WACP';
 const PANEL_HOST = config.get('PANEL_HOST');
@@ -165,14 +179,25 @@ function wire(n) {
   n.webhook.bus.on('status', () => pushState(n));
   n.webhook.bus.on('event', (e) => broadcast('webhook_event', tag(n, e)));
   n.activity.onEntry((e) => broadcast('activity', tag(n, e)));
-  n.chats.bus.on('message', (m) => { broadcast('message', tag(n, { direction: m.direction, chatId: m.chatId, id: m.id })); if (m.direction === 'in') dispatchOutbound(n, 'message.received', { id: m.id, messageId: m.messageId || null, chatId: m.chatId, type: m.type || 'chat', message: m.message, media: m.media ? { mime: m.media.mime, size: m.media.size } : undefined, timestamp: m.timestamp }); });
+  n.chats.bus.on('message', (m) => {
+    broadcast('message', tag(n, { direction: m.direction, chatId: m.chatId, id: m.id }));
+    if (m.direction === 'in') {
+      dispatchOutbound(n, 'message.received', {
+        id: m.id,
+        messageId: m.messageId || null,
+        chatId: m.chatId,
+        type: m.type || 'chat',
+        message: m.message,
+        media: m.media ? { mime: m.media.mime, size: m.media.size } : undefined,
+        timestamp: m.timestamp,
+      });
+    }
+  });
   n.chats.bus.on('update', (m) => {
     broadcast('message_update', tag(n, { chatId: m.chatId, id: m.id }));
     if (m.ack !== undefined) {
       dispatchOutbound(n, 'ack.changed', { id: m.id, messageId: m.messageId || null, chatId: m.chatId, ack: m.ack, ackLabel: n.chats.ACK_LABEL[m.ack] || String(m.ack), timestamp: new Date().toISOString() });
     } else if (m.direction === 'in' && m.media && m.media.file) {
-      // the picture for an earlier message.received just finished downloading - tell API clients it's now
-      // fetchable at GET /v1/media/<id>, instead of leaving them to guess when to retry
       dispatchOutbound(n, 'media.ready', { id: m.id, messageId: m.messageId || null, chatId: m.chatId, mime: m.media.mime, size: m.media.size, timestamp: new Date().toISOString() });
     }
   });
@@ -184,9 +209,15 @@ function dispatchOutbound(n, event, payload) {
   for (const hook of platform.outboundList(n.id)) {
     if (!hook.enabled || !hook.events.includes(event)) continue;
     outbound.deliver(hook, n.id, event, payload, (a) => {
-      syslog.add({ source: 'webhook', number: n.id, type: 'outbound.delivery', level: a.ok ? 'info' : 'error', chatId: payload.chatId,
-        message: `${event} -> ${hook.label}: attempt ${a.attempt} ${a.ok ? 'delivered (HTTP ' + a.status + ')' : 'failed (' + (a.error || 'HTTP ' + a.status) + ')'}` });
-    }).then((r) => platform.outboundNote(n.id, hook.id, r.ok ? 'ok' : 'failed')).catch(() => { /* deliver() never rejects, but never let a bug here break the chat event */ });
+      syslog.add({
+        source: 'webhook',
+        number: n.id,
+        type: 'outbound.delivery',
+        level: a.ok ? 'info' : 'error',
+        chatId: payload.chatId,
+        message: `${event} -> ${hook.label}: attempt ${a.attempt} ${a.ok ? 'delivered (HTTP ' + a.status + ')' : 'failed (' + (a.error || 'HTTP ' + a.status) + ')'}`,
+      });
+    }).then((r) => platform.outboundNote(n.id, hook.id, r.ok ? 'ok' : 'failed')).catch(() => {});
   }
 }
 platform.all().forEach(wire);
@@ -241,8 +272,13 @@ function chatExport(n, chatId) {
   return {
     app: APP_NAME, kind: 'chat-log', version: 1, exportedAt: new Date().toISOString(),
     chat: { chatId, name: d.name, number: d.label, isGroup: d.isGroup },
-    messages: msgs.map((m) => ({ id: m.id, direction: m.direction, timestamp: m.timestamp, type: m.type, media: m.media && { mime: m.media.mime, size: m.media.size }, message: m.message, ack: m.ack, status: m.status, source: m.source,
-      messageId: m.messageId, sender: m.sender, error: m.error, httpStatus: m.httpStatus, request: m.request && { url: String(m.request.url).replace(/^https?:\/\/[^/]+/, ''), body: m.request.body }, response: m.response, timeline: m.timeline })),
+    messages: msgs.map((m) => ({
+      id: m.id, direction: m.direction, timestamp: m.timestamp, type: m.type,
+      media: m.media && { mime: m.media.mime, size: m.media.size }, message: m.message, ack: m.ack, status: m.status,
+      source: m.source, messageId: m.messageId, sender: m.sender, error: m.error, httpStatus: m.httpStatus,
+      request: m.request && { url: String(m.request.url).replace(/^https?:\/\/[^/]+/, ''), body: m.request.body },
+      response: m.response, timeline: m.timeline,
+    })),
   };
 }
 
@@ -292,10 +328,6 @@ async function applySettingsChange(result, by) {
   return notes;
 }
 
-/**
- * The public API: other systems send through a number with their own API key (header X-Api-Key), issued
- * from the Dashboard's number dialog. A key identifies its number by itself, so there is no ?number= here.
- */
 async function v1(req, res, url) {
   const key = req.headers['x-api-key'];
   if (!key) return sendJson(res, 401, { ok: false, error: 'Missing X-Api-Key header.' });
@@ -311,10 +343,8 @@ async function v1(req, res, url) {
     const r = await sendOne(n, b, `api:${hit.keyLabel}`);
     return sendJson(res, r.status, r.body);
   }
-  // GET /v1/media/<id> - fetch the actual picture bytes for an incoming message.received event's "id" field.
-  // The webhook payload only ever carries mime/size (never the bytes, to keep deliveries small and fast) -
-  // an API client that wants the real picture calls this right after, same id, same API key.
-  { const [mid] = (/^\/v1\/media\/([\w-]+)$/.exec(pathname) || []).slice(1);
+  {
+    const [mid] = (/^\/v1\/media\/([\w-]+)$/.exec(pathname) || []).slice(1);
     if (mid && method === 'GET') {
       const rec = n.chats.getById(mid);
       if (!rec) return sendJson(res, 404, { ok: false, error: 'No message with that id.' });
@@ -328,14 +358,6 @@ async function v1(req, res, url) {
   return sendJson(res, 404, { ok: false, error: 'Unknown route. See SYNOPSIS.md for the public API.' });
 }
 
-/**
- * The client view's own API surface (/clientapi/...): authenticated by a per-number key
- * (header X-Client-Key, or ?key= for the page's own fetches/image tags), never the admin
- * Basic-Auth password - so one client can never reach another number's data, and can never
- * reach anything admin-only (Settings, Terminal, Webhook management, other numbers' logs).
- * No SSE here on purpose: the page polls, same as a public-API consumer would, so there is
- * no shared live-event channel that could accidentally carry another number's data across.
- */
 async function clientApi(req, res, url) {
   const hit = clientAuth(req, url);
   if (!hit) return sendJson(res, 401, { ok: false, error: 'This link is invalid or has been revoked. Ask whoever gave it to you for a new one.' });
@@ -355,7 +377,7 @@ async function clientApi(req, res, url) {
     });
   }
   if (is('GET', '/clientapi/chats')) return sendJson(res, 200, { chats: chatList(n), number: phone.options() });
-  if (is('GET', '/clientapi/number')) return sendJson(res, 200, phone.preview(q('to'))); // same India-only/International rule as the admin dashboard, from Settings
+  if (is('GET', '/clientapi/number')) return sendJson(res, 200, phone.preview(q('to')));
   if (is('GET', '/clientapi/chat')) {
     const id = q('chatId');
     return id ? sendJson(res, 200, chatDetail(n, id)) : sendJson(res, 400, { error: 'chatId is required' });
@@ -369,13 +391,15 @@ async function clientApi(req, res, url) {
     const r = await sendOne(n, await readBody(req, 12 * 1024 * 1024), `client:${n.id}`);
     return sendJson(res, r.status, r.body);
   }
-  { const [name] = (/^\/clientapi\/media\/([\w.]+)$/.exec(pathname) || []).slice(1);
+  {
+    const [name] = (/^\/clientapi\/media\/([\w.]+)$/.exec(pathname) || []).slice(1);
     if (name && method === 'GET') {
       const file = n.media.filePath(name);
       if (!file || !fs.existsSync(file)) return sendJson(res, 404, { error: 'Not found' });
       res.writeHead(200, { 'Content-Type': n.media.mimeOf(name), 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Content-Disposition': 'inline' });
       return fs.createReadStream(file).pipe(res);
-    } }
+    }
+  }
   if (is('GET', '/clientapi/activity')) {
     if (!access.appLog) return sendJson(res, 403, { error: 'App log is not shared on this client view.' });
     return sendJson(res, 200, { entries: n.activity.list({ limit: Number(q('limit')) || 200, type: q('type') || undefined }) });
@@ -384,15 +408,12 @@ async function clientApi(req, res, url) {
     if (!access.systemLog) return sendJson(res, 403, { error: 'System log is not shared on this client view.' });
     return sendJson(res, 200, { entries: syslog.list({ limit: Number(q('limit')) || 300, number: n.id, source: q('source') || undefined, level: q('level') || undefined, q: q('q') }) });
   }
-  // read-only: a client can see their own integration details (useful if they run their own
-  // webhook consumer), but cannot create, edit or revoke anything from here
   if (is('GET', '/clientapi/webhooks')) return sendJson(res, 200, { hooks: platform.outboundList(n.id) });
-  if (is('GET', '/clientapi/apikeys')) return sendJson(res, 200, { keys: platform.apiKeyList(n.id) }); // labels/metadata only - a raw key is never shown again after creation, even here
+  if (is('GET', '/clientapi/apikeys')) return sendJson(res, 200, { keys: platform.apiKeyList(n.id) });
 
   return sendJson(res, 404, { ok: false, error: 'Unknown route.' });
 }
 
-/** shared by the Dashboard's /api/send and the public /v1/messages/send: send through one number, log it, store it */
 async function sendOne(n, b, who) {
   const { manager, sender, chats, activity } = n;
   const phase = manager.snapshot().phase;
@@ -401,7 +422,7 @@ async function sendOne(n, b, who) {
   const result = isImage
     ? await sender.sendImage({ to: b.to, file: b.image && b.image.dataUrl, filename: b.image && b.image.filename, caption: b.message })
     : await sender.sendMessage({ to: b.to, message: b.message });
-  if (result.chatId) chats.addOutgoing(result); // failed sends with a valid number stay visible in that chat
+  if (result.chatId) chats.addOutgoing(result);
   activity.add('send', `${result.ok ? 'Sent' : 'Failed'} ${isImage ? 'picture' : 'message'} to ${result.chatId || result.to}${result.ok ? '' : ': ' + result.error}`, { level: result.ok ? 'info' : 'error', by: who });
   return { status: result.ok ? 200 : result.errorCode === 'QUEUE_FULL' ? 429 : 502, body: { ...result, chatId: result.chatId } };
 }
@@ -413,7 +434,6 @@ async function api(req, res, url) {
   const is = (m, p) => method === m && pathname === p;
   const q = (k) => url.searchParams.get(k) || '';
 
-  // ---- numbers (businesses own numbers; every other route below works on ONE number: ?number=<id>, default "main")
   if (is('GET', '/api/numbers')) return sendJson(res, 200, { numbers: platform.list(), businesses: platform.businesses() });
   if (is('POST', '/api/numbers')) {
     const b = await readBody(req);
@@ -440,7 +460,6 @@ async function api(req, res, url) {
     return sendJson(res, r.ok ? 200 : 400, r);
   }
 
-  // ---- API keys (for the public API, /v1/...) and outbound webhooks - both scoped to one number by ?id=
   if (is('GET', '/api/numbers/keys')) return sendJson(res, 200, { keys: platform.apiKeyList(q('id')) });
   if (is('POST', '/api/numbers/keys')) {
     const b = await readBody(req);
@@ -451,8 +470,6 @@ async function api(req, res, url) {
   if (is('DELETE', '/api/numbers/keys')) {
     const before = platform.apiKeyList(q('id')).find((k) => k.id === q('keyId'));
     const r = platform.apiKeyRevoke(q('id'), q('keyId'));
-    // the key is removed from the live list straight away (never shown again, including in the
-    // client view) - this activity-log line is the only record kept of what was deleted and when
     if (r.ok) { const nn = platform.get(q('id')); if (nn) nn.activity.add('action', `API key "${before ? before.label : q('keyId')}" revoked`, { by: who }); }
     return sendJson(res, r.ok ? 200 : 400, r);
   }
@@ -466,13 +483,10 @@ async function api(req, res, url) {
   if (is('DELETE', '/api/numbers/outbound')) {
     const before = platform.outboundList(q('id')).find((h) => h.id === q('hookId'));
     const r = platform.outboundRemove(q('id'), q('hookId'));
-    // same as API keys above: removed from the live list (and the client view) immediately -
-    // this is the only trace kept of which webhook was removed, and its URL
     if (r.ok) { const nn = platform.get(q('id')); if (nn) nn.activity.add('action', `Outbound webhook removed: ${before ? (before.label + ' (' + before.url + ')') : q('hookId')}`, { by: who }); }
     return sendJson(res, r.ok ? 200 : 400, r);
   }
 
-  // ---- open-wa licence key (one per number, bought separately from openwa.dev; never echoed back)
   if (is('GET', '/api/numbers/license')) return sendJson(res, 200, platform.licenseInfo(q('id')));
   if (is('POST', '/api/numbers/license')) {
     const b = await readBody(req);
@@ -481,7 +495,6 @@ async function api(req, res, url) {
     return sendJson(res, r.ok ? 200 : 400, r);
   }
 
-  // ---- client view access (a restricted Dashboard+Chat link for this number's own client, see clientApi())
   if (is('GET', '/api/numbers/client')) {
     const access = platform.clientAccessGet(q('id'));
     return sendJson(res, 200, { access: access && { ...access, url: clientUrl(req, q('id'), access.key) } });
@@ -508,14 +521,13 @@ async function api(req, res, url) {
 
   const n = platform.get(q('number') || 'main');
   if (!n) return sendJson(res, 404, { error: 'Unknown number' });
-  const { manager, webhook, chats, contacts, activity, media, sender } = n;
+  const { manager, webhook, chats, contacts, activity, media } = n;
 
   if (is('GET', '/api/state') || is('GET', '/api/status')) return sendJson(res, 200, fullState(n));
   if (is('GET', '/api/stream')) return handleStream(req, res, n);
   if (is('GET', '/api/qr')) return sendJson(res, 200, manager.getQr());
   if (is('GET', '/api/logs')) return sendJson(res, 200, { lines: manager.getLogs(Number(q('limit')) || 300) });
 
-  // ---- Server
   if (is('POST', '/api/start')) return sendJson(res, 200, await manager.start(who));
   if (is('POST', '/api/stop')) return sendJson(res, 200, await manager.stop(who));
   if (is('POST', '/api/restart')) return sendJson(res, 200, await manager.restart(who));
@@ -524,7 +536,6 @@ async function api(req, res, url) {
     return sendJson(res, 200, await manager.resetSession(who, body.startAfter !== false));
   }
 
-  // ---- Webhook
   if (is('GET', '/api/webhook')) return sendJson(res, 200, webhook.status());
   if (is('GET', '/api/webhook/events')) return sendJson(res, 200, { events: webhook.listEvents({ limit: Number(q('limit')) || 100, event: q('event') || undefined }) });
   if (is('DELETE', '/api/webhook/events')) { webhook.clearEvents(); activity.add('action', 'Webhook event history cleared', { by: who }); return sendJson(res, 200, { ok: true }); }
@@ -533,7 +544,6 @@ async function api(req, res, url) {
   if (is('POST', '/api/webhook/start')) return sendJson(res, 200, await webhook.start(who));
   if (is('POST', '/api/webhook/test')) return sendJson(res, 200, await webhook.selfTest());
 
-  // ---- Settings
   if (is('GET', '/api/settings')) return sendJson(res, 200, config.publicSettings());
   if (is('POST', '/api/settings')) {
     const body = await readBody(req);
@@ -544,7 +554,6 @@ async function api(req, res, url) {
     return sendJson(res, 200, { ok: true, changedKeys: result.changedKeys, restart: result.restart, notes, settings: config.publicSettings() });
   }
 
-  // ---- App log + System log
   if (is('GET', '/api/activity')) return sendJson(res, 200, { entries: activity.list({ limit: Number(q('limit')) || 200, type: q('type') || undefined }) });
   if (is('DELETE', '/api/activity')) { activity.clear(who); return sendJson(res, 200, { ok: true }); }
   if (is('GET', '/api/syslog')) {
@@ -552,7 +561,6 @@ async function api(req, res, url) {
   }
   if (is('DELETE', '/api/syslog')) { syslog.clear(); syslog.add({ source: 'system', type: 'log_cleared', message: 'System log cleared by ' + who }); return sendJson(res, 200, { ok: true }); }
 
-  // ---- Chat
   if (is('GET', '/api/number')) return sendJson(res, 200, phone.preview(q('to')));
   if (is('GET', '/api/chats')) return sendJson(res, 200, { chats: chatList(n), number: phone.options() });
   if (is('GET', '/api/chat')) { const id = q('chatId'); return id ? sendJson(res, 200, chatDetail(n, id)) : sendJson(res, 400, { error: 'chatId is required' }); }
@@ -567,13 +575,15 @@ async function api(req, res, url) {
     const r = await sendOne(n, await readBody(req, 12 * 1024 * 1024), who);
     return sendJson(res, r.status, r.body);
   }
-  { const [name] = (/^\/api\/media\/([\w.]+)$/.exec(pathname) || []).slice(1);
+  {
+    const [name] = (/^\/api\/media\/([\w.]+)$/.exec(pathname) || []).slice(1);
     if (name && method === 'GET') {
       const file = media.filePath(name);
       if (!file || !fs.existsSync(file)) return sendJson(res, 404, { error: 'Not found' });
       res.writeHead(200, { 'Content-Type': media.mimeOf(name), 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Content-Disposition': 'inline' });
       return fs.createReadStream(file).pipe(res);
-    } }
+    }
+  }
   if (is('GET', '/api/chat/export')) {
     const id = q('chatId');
     if (!CHAT_ID_RE.test(id)) return sendJson(res, 400, { error: 'Invalid chat' });
@@ -606,217 +616,3 @@ async function api(req, res, url) {
   if (is('DELETE', '/api/chats')) { chats.clear(); media.prune(chats.mediaFiles()); activity.add('action', 'Chat history cleared', { by: who }); return sendJson(res, 200, { ok: true }); }
 
   return sendJson(res, 404, { error: 'Not found' });
-}
-
-function serveStatic(req, res, pathname) {
-  // "/" is the harmless default now: the restricted client-view shell, not the admin dashboard.
-  // The full-control page moved to /admin (still Basic-Auth gated, like /index.html still is).
-  let rel = pathname;
-  if (pathname === '/' || pathname === '/client') rel = '/client.html';
-  else if (pathname === '/admin') rel = '/index.html';
-  let file;
-  try { file = path.resolve(PUBLIC_DIR, '.' + decodeURIComponent(rel)); } catch { res.writeHead(400); return res.end('Bad request'); }
-  if (!file.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(403); return res.end('Forbidden'); }
-  fs.readFile(file, (err, data) => {
-    if (err) { res.writeHead(404); return res.end('Not found'); }
-    res.writeHead(200, {
-      'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
-      'Cache-Control': 'no-cache',
-      'X-Content-Type-Options': 'nosniff',
-      'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'",
-    });
-    res.end(data);
-  });
-}
-
-/** the one request handler for the whole Dashboard (passed to http.createServer in startServer) */
-async function handleRequest(req, res) {
-  try {
-    const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
-
-    // the public API (/v1/...) has its own authentication (an API key, checked inside v1()), not the
-    // Dashboard password, and is meant to be called from other servers, so it skips the browser CSRF check too
-    if (url.pathname.startsWith('/v1/')) return await v1(req, res, url);
-
-    // the client view (/clientapi/... and its own page) has its own authentication too - a per-number
-    // key, never the admin password - so a client is never asked for (and can never provide) Basic Auth
-    if (url.pathname.startsWith('/clientapi/')) return await clientApi(req, res, url);
-    if (url.pathname === '/' || url.pathname === '/client' || url.pathname === '/client.html') {
-      if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, '/client.html');
-      res.writeHead(405); return res.end();
-    }
-
-    if (!authorized(req)) {
-      res.writeHead(401, { 'WWW-Authenticate': `Basic realm="${APP_NAME} Dashboard", charset="UTF-8"` });
-      return res.end('Authentication required');
-    }
-
-    if (req.method !== 'GET' && req.method !== 'HEAD') { // block cross-site requests that change state
-      const origin = req.headers.origin;
-      if (origin) {
-        let ok = false;
-        try { ok = new URL(origin).host === req.headers.host; } catch { /* bad origin */ }
-        if (!ok) return sendJson(res, 403, { error: 'Cross-origin request blocked' });
-      }
-    }
-
-    if (url.pathname.startsWith('/api/')) return await api(req, res, url);
-    if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, url.pathname);
-    res.writeHead(405); res.end();
-  } catch (err) {
-    if (res.headersSent) return res.end();
-    sendJson(res, err.status || 500, { error: err.message || 'Server error' });
-  }
-}
-
-function openBrowser(url) {
-  try {
-    const [cmd, args] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '""', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
-    spawn(cmd, args, { stdio: 'ignore', detached: true, windowsHide: true }).on('error', () => {}).unref();
-  } catch { /* best effort */ }
-}
-
-function pruneAll() {
-  try { syslog.prune(); for (const n of platform.all()) { n.activity.prune(); n.webhook.prune(); n.chats.prune(); n.media.prune(n.chats.mediaFiles()); } } catch (e) { console.error('Log clean-up failed: ' + e.message); }
-}
-
-// ------------------------------------------------------------------ startup ----
-let httpServer = null;
-
-/** runs once the Dashboard is listening: banner, background jobs, autostart of Webhook/Server */
-async function onListening() {
-  const shown = LISTEN_IS_SOCKET
-    ? `socket ${LISTEN_PORT}`
-    : `http://${['0.0.0.0', '::'].includes(LISTEN_HOST) ? 'localhost' : LISTEN_HOST}:${LISTEN_PORT}`;
-  const line = (a, b) => console.log(`  ${a.padEnd(10)} ${b}`);
-  console.log(`\n${APP_NAME}`);
-  line('Dashboard', shown);
-  for (const n of platform.all()) {
-    line('Number', `${n.id}: Server ${n.baseUrl} (session "${n.sessionId}"), Webhook ${n.webhook.status().listenUrl} (${config.bool('WEBHOOK_ENABLED') ? 'on' : 'off'})`);
-  }
-  line('Login', config.get('PANEL_PASSWORD') ? `user "${config.get('PANEL_USER')}" + password` : 'none (this computer only)');
-  line('Logs', `System log kept ${config.num('LOG_RETENTION_DAYS')} days`);
-  if (createdFiles.length) console.log(`\n  First run: created ${createdFiles.join(' and ')}.`);
-  if (migrated.length) console.log(`  Upgrade: moved ${migrated.join(', ')} into data/sessions/main/ (number "main").`);
-  if (generatedSecrets.length) console.log(`  Generated secure keys in .env: ${generatedSecrets.join(', ')} (change them any time in Settings).`);
-
-  const setup = config.setupStatus();
-  if (!setup.ready) console.log(`\n  Setup needed: ${setup.missing.map((m) => m.label).join(', ')} - open the Dashboard, go to Settings.`);
-
-  syslog.start();
-  pruneAll();
-  setInterval(pruneAll, 3600 * 1000).unref();
-  const main = platform.get('main');
-  platform.all().forEach((n) => n.manager.init());
-  main.activity.add('panel_start', `${APP_NAME} Dashboard started on ${LISTEN_IS_SOCKET ? LISTEN_PORT : LISTEN_HOST + ':' + LISTEN_PORT}`);
-  if (createdFiles.length || generatedSecrets.length) {
-    main.activity.add('settings_changed', `First run: created ${createdFiles.join(', ') || 'nothing'}; generated keys: ${generatedSecrets.join(', ') || 'none'}`, { by: 'setup' });
-  }
-
-  if (process.env.DIGICN_OPEN_BROWSER === '1' && !ON_HOST) openBrowser(shown);
-
-  // Staged start-up (the Dashboard is already up and answering requests at this point):
-  //   stage 1: Webhooks (light), stage 2: WhatsApp Servers (heavy: Chrome), one number at a time.
-  // Running in the background so a slow Server start never delays the Dashboard.
-  stagedStartup().catch((e) => console.error('Staged start-up failed: ' + e.message));
-}
-
-const STAGE_DELAY_MS = Math.max(0, Number(process.env.STARTUP_STAGE_DELAY_MS) || 3000);
-const SETTLE_TIMEOUT_MS = Math.max(10000, Number(process.env.STARTUP_SETTLE_TIMEOUT_MS) || 180000);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-/** wait until a number's Server is past the heavy start-up (ready / QR shown / crashed / stopped) or the timeout passes */
-async function waitForSettle(n, timeoutMs) {
-  const until = Date.now() + timeoutMs;
-  while (Date.now() < until) {
-    const phase = n.manager.snapshot().phase;
-    if (!['starting', 'connecting', 'stopping'].includes(phase)) return phase;
-    await sleep(2000);
-  }
-  return n.manager.snapshot().phase;
-}
-
-async function stagedStartup() {
-  const nums = platform.all().filter((n) => n.setupStatus().ready);
-
-  // stage 1 - Webhooks: cheap, so they are up before WhatsApp starts sending events
-  if (config.bool('WEBHOOK_ENABLED')) {
-    for (const n of nums) {
-      try {
-        const r = await n.webhook.start('dashboard');
-        if (!r.ok) console.log(`  Webhook (${n.id}): ` + r.error);
-      } catch (e) {
-        console.error(`  Webhook (${n.id}) could not be started: ${e.message}`);
-        syslog.add({ source: 'system', number: n.id, type: 'autostart_failed', level: 'error', message: `Webhook autostart failed: ${e.message}` });
-      }
-    }
-    await sleep(STAGE_DELAY_MS);
-  }
-
-  // stage 2 - WhatsApp Servers: the heavy part (Node + Chrome). One at a time; the next one waits until the
-  // previous one has settled, so the host never sees several Chrome launches and downloads at once.
-  if (config.bool('OPENWA_AUTOSTART')) {
-    for (const n of nums) {
-      try {
-        const r = await n.manager.start('autostart');
-        if (!r.ok) { console.log(`\n  Server (${n.id}): ` + r.error); continue; }
-        console.log(`\n  Starting the Server for "${n.id}" (first start can take a minute)...`);
-        const phase = await waitForSettle(n, SETTLE_TIMEOUT_MS);
-        console.log(`  Server (${n.id}): ${phase}`);
-        await sleep(STAGE_DELAY_MS);
-      } catch (e) {
-        // a failure to start one number's Server must never take the Dashboard (or the other numbers) down
-        console.error(`  Server (${n.id}) could not be started: ${e.message}`);
-        syslog.add({ source: 'system', number: n.id, type: 'autostart_failed', level: 'error', message: `Server autostart failed: ${e.message}` });
-      }
-    }
-  }
-}
-
-/** create the HTTP server and call listen() exactly once (hosts like Hostinger's lsnode ignore a second call) */
-function startServer() {
-  if (httpServer) return httpServer;
-
-  httpServer = http.createServer(handleRequest);
-
-  httpServer.on('error', (err) => {
-    console.error(err.code === 'EADDRINUSE'
-      ? `\nPort ${LISTEN_PORT} is already in use (is DigiCN WACP already running?). Check the configured dashboard port or close the other program.`
-      : err.message);
-    process.exit(1);
-  });
-
-  if (LISTEN_IS_SOCKET) httpServer.listen(LISTEN_PORT, onListening);
-  else httpServer.listen(LISTEN_PORT, LISTEN_HOST, onListening);
-
-  return httpServer;
-}
-
-startServer();
-
-let closing = false;
-async function bye() {
-  if (closing) return;
-  closing = true;
-  console.log('\nShutting down...');
-  for (const n of platform.all()) {
-    try {
-      await n.webhook.stop('dashboard');
-      await n.manager.shutdown();
-      n.chats.flush();
-      n.contacts.flush();
-    } catch (e) { console.error(`Shutdown of "${n.id}" failed: ${e.message}`); }
-  }
-  process.exit(0);
-}
-process.on('SIGINT', bye);
-process.on('SIGTERM', bye);
-
-// A failed child process (spawn ENOENT etc.) surfaces as an error event; log it instead of crashing the Dashboard.
-process.on('uncaughtException', (err) => {
-  console.error('Uncaught error: ' + (err && err.stack || err));
-  try { syslog.add({ source: 'system', type: 'uncaught_exception', level: 'error', message: String(err && err.message || err) }); } catch { /* ignore */ }
-});
-process.on('unhandledRejection', (err) => {
-  console.error('Unhandled rejection: ' + (err && err.stack || err));
-});
