@@ -135,19 +135,6 @@ module.exports = function create(ctx) {
     return env;
   }
 
-  try {
-    const packagePath = require.resolve(
-      '@open-wa/wa-automate/package.json',
-      { paths: [c.workdir] }
-    );
-  
-    console.log('[OPENWA PACKAGE]', packagePath);
-  
-    const pkg = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
-    console.log('[OPENWA VERSION]', pkg.version);
-  } catch (err) {
-    console.log('[OPENWA PACKAGE CHECK FAILED]', err.message);
-  }
   // --------------------------------------------------------------- utilities ----
   function pushLog(stream, line) {
     const entry = { ts: new Date().toISOString(), stream, line: line.slice(0, 600) };
@@ -367,6 +354,20 @@ module.exports = function create(ctx) {
       console.log('[MANAGER] Config exists:', require('fs').existsSync(c.configPath));
       console.log('[MANAGER] Command:', c.cmd);
       console.log('[MANAGER] Arguments:', args);
+
+      try {
+        const packagePath = require.resolve(
+          '@open-wa/wa-automate/package.json',
+          { paths: [c.workdir] }
+        );
+      
+        console.log('[OPENWA PACKAGE]', packagePath);
+      
+        const pkg = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
+        console.log('[OPENWA VERSION]', pkg.version);
+      } catch (err) {
+        console.log('[OPENWA PACKAGE CHECK FAILED]', err.message);
+      }
       
       if (process.platform === 'win32') {
         const line = [c.cmd, ...args].map(winQuote).join(' ');
