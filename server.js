@@ -210,18 +210,50 @@ async function runDiagnostics(opts, emit) {
 
     // 4. Launch --------------------------------------------------------------
     log('info', `Launch args: ${CHROME_ARGS.join(' ')}`);
-    import Browserless from "@browserless.io/bap-ts";
+
+
+
+
+    const token = process.env.BROWSERLESS_TOKEN;
+
+  if (!token) {
+    throw new Error('BROWSERLESS_TOKEN is missing from environment variables');
+  }
+
+  browser = await puppeteer.connect({
+    browserWSEndpoint:
+      `wss://production-sfo.browserless.io?token=${encodeURIComponent(token)}`,
+    defaultViewport: {
+      width: 1280,
+      height: 800
+    }
+  });
+
+  log('info', `Connected to remote browser: ${await browser.version()}`);
+
+  browser.on('disconnected', () => {
+    log('warn', 'Remote browser disconnected');
+  });
+});
+
+  
     await step('Launch Chrome via Puppeteer', async () => {
-      // browser = await puppeteer.launch({
-      //   headless: process.env.HEADLESS === 'false' ? false : true,
-      //   executablePath: process.env.CHROME_PATH || undefined,
-      //   args: CHROME_ARGS,
-      //   timeout: 60000,
-      // });
-      browser = Browserless.connect({
-        browserWSEndpoint: "wss://production-sfo.browserless.io/chromium/bql",
-        token: process.env.BROWSERLESS_TOKEN,
+    //   // browser = await puppeteer.launch({
+    //   //   headless: process.env.HEADLESS === 'false' ? false : true,
+    //   //   executablePath: process.env.CHROME_PATH || undefined,
+    //   //   args: CHROME_ARGS,
+    //   //   timeout: 60000,
+    //   // });
+
+      browser = await puppeteer.connect({
+        browserWSEndpoint:
+          `wss://production-sfo.browserless.io?token=${encodeURIComponent(token)}`,
+        defaultViewport: {
+          width: 1280,
+          height: 800
+        }
       });
+      
       const proc = browser.process();
       if (proc) {
         log('info', `Chrome PID: ${proc.pid}`);
