@@ -10,184 +10,11 @@
  * Secrets live in .env, all other settings in config.json (see config.js).
  * The API key and webhook secret never reach the browser.
  */
-
-
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const os = require('os');
 const { spawn } = require('child_process');
-
-
-const { spawnSync } = require('child_process');
-
-// Actual domain directory
-const domainDir = '/home/u152030782/domains/dgbp.online';
-
-// 1. Chromium libraries (same directory as app.js)
-const chromeLibDir = path.join(__dirname, 'chrome-libs');
-
-console.log('[Chrome] App directory:', __dirname);
-console.log('[Chrome] Library directory:', chromeLibDir);
-
-// Check library files
-for (const file of [
-  'libatk-bridge-2.0.so.0',
-  'libatspi.so.0'
-]) {
-  const fullPath = path.join(chromeLibDir, file);
-
-  // console.log(
-  //   `[Chrome] ${file}:`,
-  //   fs.existsSync(fullPath) ? 'EXISTS' : 'MISSING'
-  // );
-}
-
-// Set library path before launching Chromium
-if (fs.existsSync(chromeLibDir)) {
-  process.env.LD_LIBRARY_PATH = [
-    chromeLibDir,
-    process.env.LD_LIBRARY_PATH || ''
-  ].filter(Boolean).join(':');
-
-  console.log('[Chrome] Local libraries enabled');
-} else {
-  console.log('[Chrome] Library directory does not exist');
-}
-
-// 2. Read browser configuration
-const browserChoicePath = path.join(
-  domainDir,
-  '.cache',
-  'open-wa',
-  'browser-choice.json'
-);
-
-if (!fs.existsSync(browserChoicePath)) {
-  throw new Error(
-    '[Chrome] Browser config missing: ' + browserChoicePath
-  );
-}
-
-const browserChoice = JSON.parse(
-  fs.readFileSync(browserChoicePath, 'utf8')
-);
-
-console.log('[Chrome] Executable:', browserChoice.executablePath);
-
-// 3. Check Chromium dependencies
-const result = spawnSync('ldd', [browserChoice.executablePath], {
-  encoding: 'utf8',
-  timeout: 15000,
-  env: process.env
-});
-
-console.log('[Chrome] Dependency check:');
-
-if (result.error) {
-  console.log('[Chrome] ldd error:', result.error.message);
-} else {
-  //console.log(result.stdout);
-
-  if (result.stdout && result.stdout.includes('not found')) {
-    console.log('[Chrome] Some libraries are still missing.');
-  } else if (result.status === 0) {
-    console.log('[Chrome] All dependencies appear resolved.');
-  }
-}
-
-// 4. Chromium starts and returns HTML containing Example Domain.
-// const chromeTest = spawnSync(
-//   browserChoice.executablePath,
-//   [
-//     '--headless=new',
-//     '--no-sandbox',
-//     '--disable-gpu',
-//     '--disable-dev-shm-usage',
-//     '--disable-software-rasterizer',
-//     '--disable-extensions',
-//     '--disable-background-networking',
-//     '--disable-default-apps',
-//     '--disable-sync',
-//     '--disable-features=MediaRouter',
-//     '--disable-breakpad',
-//     '--no-zygote',
-//     '--single-process',
-//     '--no-first-run',
-//     '--no-default-browser-check',
-//     '--disable-crash-reporter',
-//     '--dump-dom',
-//     'data:text/html,<h1>Chrome Working</h1>'
-//   ],
-//   {
-//     encoding: 'utf8',
-//     timeout: 20000,
-//     env: {
-//       ...process.env,
-//       DBUS_SESSION_BUS_ADDRESS: 'disabled:'
-//     },
-//     maxBuffer: 1024 * 1024
-//   }
-// );
-
-// console.log('[Chrome] Status:', chromeTest.status);
-// console.log('[Chrome] Signal:', chromeTest.signal);
-// console.log('[Chrome] Error:', chromeTest.error?.message);
-// console.log('[Chrome] Output:', chromeTest.stdout);
-// console.log('[Chrome] Stderr:', chromeTest.stderr?.slice(-2000));
-
-// const chromeTest = spawnSync(
-//   browserChoice.executablePath,
-//   [
-//     '--headless',
-//     '--no-sandbox',
-//     '--disable-setuid-sandbox',
-//     '--disable-gpu',
-//     '--disable-dev-shm-usage',
-//     '--disable-extensions',
-//     '--disable-background-networking',
-//     '--disable-breakpad',
-//     '--no-first-run',
-//     '--no-default-browser-check',
-//     '--disable-features=MediaRouter',
-//     '--dump-dom',
-//     'data:text/html,<h1>Chrome Working</h1>'
-//   ],
-//   {
-//     encoding: 'utf8',
-//     timeout: 60000,
-//     env: {
-//       ...process.env,
-//       DBUS_SESSION_BUS_ADDRESS: ''
-//     },
-//     maxBuffer: 2 * 1024 * 1024
-//   }
-// );
-
-// console.log('[Chrome] Status:', chromeTest.status);
-// console.log('[Chrome] Signal:', chromeTest.signal);
-// console.log('[Chrome] Error:', chromeTest.error?.message);
-// console.log('[Chrome] Output:', chromeTest.stdout);
-// console.log('[Chrome] Stderr beginning:', chromeTest.stderr?.slice(0, 5000));
-// console.log('[Chrome] Stderr ending:', chromeTest.stderr?.slice(-2000));
-
-// for (const file of [
-//   '/sys/fs/cgroup/memory.max',
-//   '/sys/fs/cgroup/memory/memory.limit_in_bytes',
-//   '/proc/self/status'
-// ]) {
-//   try {
-//     console.log('\n[System]', file);
-//     console.log(fs.readFileSync(file, 'utf8').slice(0, 2000));
-//   } catch (e) {
-//     console.log('[System] Not accessible:', file);
-//   }
-// }
-
-console.log("=================================================");
-
-
 
 const config = require('./config');
 const outbound = require('./outbound');
@@ -204,24 +31,13 @@ const migrated = platform.load().moved;
 const APP_NAME = 'DigiCN WACP';
 const PANEL_HOST = config.get('PANEL_HOST');
 const PANEL_PORT = config.num('PANEL_PORT');
-
-// Hosting platforms (Render, Hostinger/LiteSpeed lsnode, Passenger) hand the public listen address
-// to the app through process.env.PORT. It can be a number or (on LiteSpeed/Passenger) a socket path.
-// Locally, retain the host and port configured in config.json.
-const ENV_PORT = process.env.PORT ? String(process.env.PORT).trim() : '';
-const ON_HOST = ENV_PORT !== '';
-const ENV_PORT_IS_NUMBER = /^\d+$/.test(ENV_PORT) && Number(ENV_PORT) > 0;
-const LISTEN_PORT = ON_HOST ? (ENV_PORT_IS_NUMBER ? Number(ENV_PORT) : ENV_PORT) : PANEL_PORT;
-const LISTEN_HOST = ON_HOST ? '0.0.0.0' : PANEL_HOST;
-const LISTEN_IS_SOCKET = typeof LISTEN_PORT === 'string';
-
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const pending = { server: false, dashboard: false };
 const bootedAt = new Date().toISOString();
 
-if (!config.isLoopback(LISTEN_HOST) && !config.get('PANEL_PASSWORD')) {
+if (!config.isLoopback(PANEL_HOST) && !config.get('PANEL_PASSWORD')) {
   console.error(
-    `\n${APP_NAME}: refusing to listen on ${LISTEN_HOST} without a password.\n` +
+    `\n${APP_NAME}: refusing to listen on ${PANEL_HOST} without a password.\n` +
     'Set PANEL_PASSWORD in .env (the Dashboard can start/stop the Server and send WhatsApp messages),\n' +
     'or set "host": "127.0.0.1" under "dashboard" in config.json for this-computer-only access.\n'
   );
@@ -272,11 +88,8 @@ const actor = (req) => req.socket.remoteAddress || 'unknown';
 
 /** the full shareable link for a number's client view, built from how this request itself reached us */
 function clientUrl(req, numberId, key) {
-  const host = req.headers.host || `localhost:${LISTEN_IS_SOCKET ? PANEL_PORT : LISTEN_PORT}`;
-  // Hosting proxies terminate HTTPS and forward the original protocol.
-  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
-  const protocol = forwardedProto === 'https' ? 'https' : 'http';
-  return `${protocol}://${host}/client?number=${encodeURIComponent(numberId)}&key=${encodeURIComponent(key)}`;
+  const host = req.headers.host || `localhost:${PANEL_PORT}`;
+  return `http://${host}/client?number=${encodeURIComponent(numberId)}&key=${encodeURIComponent(key)}`;
 }
 
 /** auth for the client view's own API surface (/clientapi/...): a per-number key, never the admin password */
@@ -299,7 +112,7 @@ function fullState(n) {
     server: n.manager.snapshot(),
     queue: n.sender.queueStatus(),
     webhook: n.webhook.status(),
-    dashboard: { host: LISTEN_HOST, port: LISTEN_PORT, auth: !!config.get('PANEL_PASSWORD'), startedAt: bootedAt },
+    dashboard: { host: PANEL_HOST, port: PANEL_PORT, auth: !!config.get('PANEL_PASSWORD'), startedAt: bootedAt },
     setup: n.setupStatus(),
     number: phone.options(),
     logs: { retentionDays: config.num('LOG_RETENTION_DAYS') },
@@ -513,7 +326,6 @@ async function clientApi(req, res, url) {
     });
   }
   if (is('GET', '/clientapi/chats')) return sendJson(res, 200, { chats: chatList(n), number: phone.options() });
-  if (is('GET', '/clientapi/number')) return sendJson(res, 200, phone.preview(q('to'))); // same India-only/International rule as the admin dashboard, from Settings
   if (is('GET', '/clientapi/chat')) {
     const id = q('chatId');
     return id ? sendJson(res, 200, chatDetail(n, id)) : sendJson(res, 400, { error: 'chatId is required' });
@@ -607,11 +419,8 @@ async function api(req, res, url) {
     return sendJson(res, r.ok ? 200 : 400, r);
   }
   if (is('DELETE', '/api/numbers/keys')) {
-    const before = platform.apiKeyList(q('id')).find((k) => k.id === q('keyId'));
     const r = platform.apiKeyRevoke(q('id'), q('keyId'));
-    // the key is removed from the live list straight away (never shown again, including in the
-    // client view) - this activity-log line is the only record kept of what was deleted and when
-    if (r.ok) { const nn = platform.get(q('id')); if (nn) nn.activity.add('action', `API key "${before ? before.label : q('keyId')}" revoked`, { by: who }); }
+    if (r.ok) { const nn = platform.get(q('id')); if (nn) nn.activity.add('action', 'API key revoked', { by: who }); }
     return sendJson(res, r.ok ? 200 : 400, r);
   }
   if (is('GET', '/api/numbers/outbound')) return sendJson(res, 200, { hooks: platform.outboundList(q('id')), events: platform.OUTBOUND_EVENTS });
@@ -622,11 +431,8 @@ async function api(req, res, url) {
     return sendJson(res, r.ok ? 200 : 400, r);
   }
   if (is('DELETE', '/api/numbers/outbound')) {
-    const before = platform.outboundList(q('id')).find((h) => h.id === q('hookId'));
     const r = platform.outboundRemove(q('id'), q('hookId'));
-    // same as API keys above: removed from the live list (and the client view) immediately -
-    // this is the only trace kept of which webhook was removed, and its URL
-    if (r.ok) { const nn = platform.get(q('id')); if (nn) nn.activity.add('action', `Outbound webhook removed: ${before ? (before.label + ' (' + before.url + ')') : q('hookId')}`, { by: who }); }
+    if (r.ok) { const nn = platform.get(q('id')); if (nn) nn.activity.add('action', 'Outbound webhook removed', { by: who }); }
     return sendJson(res, r.ok ? 200 : 400, r);
   }
 
@@ -756,10 +562,10 @@ async function api(req, res, url) {
   if (is('POST', '/api/chat/clear')) {
     const b = await readBody(req);
     if (!CHAT_ID_RE.test(String(b.chatId || ''))) return sendJson(res, 400, { error: 'Invalid chat' });
-    const removed = chats.clearChat(String(b.chatId));
+    const n = chats.clearChat(String(b.chatId));
     media.prune(chats.mediaFiles());
-    activity.add('action', `Chat with ${String(b.chatId).replace(/@.*/, '')} cleared (${removed} messages)`, { by: who });
-    return sendJson(res, 200, { ok: true, removed });
+    activity.add('action', `Chat with ${String(b.chatId).replace(/@.*/, '')} cleared (${n} messages)`, { by: who });
+    return sendJson(res, 200, { ok: true, removed: n });
   }
   if (is('DELETE', '/api/chats')) { chats.clear(); media.prune(chats.mediaFiles()); activity.add('action', 'Chat history cleared', { by: who }); return sendJson(res, 200, { ok: true }); }
 
@@ -787,8 +593,7 @@ function serveStatic(req, res, pathname) {
   });
 }
 
-/** the one request handler for the whole Dashboard (passed to http.createServer in startServer) */
-async function handleRequest(req, res) {
+const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
 
@@ -825,7 +630,7 @@ async function handleRequest(req, res) {
     if (res.headersSent) return res.end();
     sendJson(res, err.status || 500, { error: err.message || 'Server error' });
   }
-}
+});
 
 function openBrowser(url) {
   try {
@@ -838,14 +643,8 @@ function pruneAll() {
   try { syslog.prune(); for (const n of platform.all()) { n.activity.prune(); n.webhook.prune(); n.chats.prune(); n.media.prune(n.chats.mediaFiles()); } } catch (e) { console.error('Log clean-up failed: ' + e.message); }
 }
 
-// ------------------------------------------------------------------ startup ----
-let httpServer = null;
-
-/** runs once the Dashboard is listening: banner, background jobs, autostart of Webhook/Server */
-async function onListening() {
-  const shown = LISTEN_IS_SOCKET
-    ? `socket ${LISTEN_PORT}`
-    : `http://${['0.0.0.0', '::'].includes(LISTEN_HOST) ? 'localhost' : LISTEN_HOST}:${LISTEN_PORT}`;
+server.listen(PANEL_PORT, PANEL_HOST, async () => {
+  const shown = `http://${['0.0.0.0', '::'].includes(PANEL_HOST) ? 'localhost' : PANEL_HOST}:${PANEL_PORT}`;
   const line = (a, b) => console.log(`  ${a.padEnd(10)} ${b}`);
   console.log(`\n${APP_NAME}`);
   line('Dashboard', shown);
@@ -866,91 +665,30 @@ async function onListening() {
   setInterval(pruneAll, 3600 * 1000).unref();
   const main = platform.get('main');
   platform.all().forEach((n) => n.manager.init());
-  main.activity.add('panel_start', `${APP_NAME} Dashboard started on ${LISTEN_IS_SOCKET ? LISTEN_PORT : LISTEN_HOST + ':' + LISTEN_PORT}`);
+  main.activity.add('panel_start', `${APP_NAME} Dashboard started on ${PANEL_HOST}:${PANEL_PORT}`);
   if (createdFiles.length || generatedSecrets.length) {
     main.activity.add('settings_changed', `First run: created ${createdFiles.join(', ') || 'nothing'}; generated keys: ${generatedSecrets.join(', ') || 'none'}`, { by: 'setup' });
   }
 
-  if (process.env.DIGICN_OPEN_BROWSER === '1' && !ON_HOST) openBrowser(shown);
-
-  // Staged start-up (the Dashboard is already up and answering requests at this point):
-  //   stage 1: Webhooks (light), stage 2: WhatsApp Servers (heavy: Chrome), one number at a time.
-  // Running in the background so a slow Server start never delays the Dashboard.
-  stagedStartup().catch((e) => console.error('Staged start-up failed: ' + e.message));
-}
-
-const STAGE_DELAY_MS = Math.max(0, Number(process.env.STARTUP_STAGE_DELAY_MS) || 3000);
-const SETTLE_TIMEOUT_MS = Math.max(10000, Number(process.env.STARTUP_SETTLE_TIMEOUT_MS) || 180000);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-/** wait until a number's Server is past the heavy start-up (ready / QR shown / crashed / stopped) or the timeout passes */
-async function waitForSettle(n, timeoutMs) {
-  const until = Date.now() + timeoutMs;
-  while (Date.now() < until) {
-    const phase = n.manager.snapshot().phase;
-    if (!['starting', 'connecting', 'stopping'].includes(phase)) return phase;
-    await sleep(2000);
-  }
-  return n.manager.snapshot().phase;
-}
-
-async function stagedStartup() {
-  const nums = platform.all().filter((n) => n.setupStatus().ready);
-
-  // stage 1 - Webhooks: cheap, so they are up before WhatsApp starts sending events
-  if (config.bool('WEBHOOK_ENABLED')) {
-    for (const n of nums) {
-      try {
-        const r = await n.webhook.start('dashboard');
-        if (!r.ok) console.log(`  Webhook (${n.id}): ` + r.error);
-      } catch (e) {
-        console.error(`  Webhook (${n.id}) could not be started: ${e.message}`);
-        syslog.add({ source: 'system', number: n.id, type: 'autostart_failed', level: 'error', message: `Webhook autostart failed: ${e.message}` });
-      }
+  for (const n of platform.all()) {
+    if (config.bool('WEBHOOK_ENABLED') && n.setupStatus().ready) {
+      const r = await n.webhook.start('dashboard');
+      if (!r.ok) console.log(`  Webhook (${n.id}): ` + r.error);
     }
-    await sleep(STAGE_DELAY_MS);
-  }
-
-  // stage 2 - WhatsApp Servers: the heavy part (Node + Chrome). One at a time; the next one waits until the
-  // previous one has settled, so the host never sees several Chrome launches and downloads at once.
-  if (config.bool('OPENWA_AUTOSTART')) {
-    for (const n of nums) {
-      try {
-        const r = await n.manager.start('autostart');
-        if (!r.ok) { console.log(`\n  Server (${n.id}): ` + r.error); continue; }
-        console.log(`\n  Starting the Server for "${n.id}" (first start can take a minute)...`);
-        const phase = await waitForSettle(n, SETTLE_TIMEOUT_MS);
-        console.log(`  Server (${n.id}): ${phase}`);
-        await sleep(STAGE_DELAY_MS);
-      } catch (e) {
-        // a failure to start one number's Server must never take the Dashboard (or the other numbers) down
-        console.error(`  Server (${n.id}) could not be started: ${e.message}`);
-        syslog.add({ source: 'system', number: n.id, type: 'autostart_failed', level: 'error', message: `Server autostart failed: ${e.message}` });
-      }
+    if (config.bool('OPENWA_AUTOSTART') && n.setupStatus().ready) {
+      const r = await n.manager.start('autostart');
+      console.log(r.ok ? `\n  Starting the Server for "${n.id}" (first start can take a minute)...` : `\n  Server (${n.id}): ` + r.error);
     }
   }
-}
+  if (process.env.DIGICN_OPEN_BROWSER === '1') openBrowser(shown);
+});
 
-/** create the HTTP server and call listen() exactly once (hosts like Hostinger's lsnode ignore a second call) */
-function startServer() {
-  if (httpServer) return httpServer;
-
-  httpServer = http.createServer(handleRequest);
-
-  httpServer.on('error', (err) => {
-    console.error(err.code === 'EADDRINUSE'
-      ? `\nPort ${LISTEN_PORT} is already in use (is DigiCN WACP already running?). Check the configured dashboard port or close the other program.`
-      : err.message);
-    process.exit(1);
-  });
-
-  if (LISTEN_IS_SOCKET) httpServer.listen(LISTEN_PORT, onListening);
-  else httpServer.listen(LISTEN_PORT, LISTEN_HOST, onListening);
-
-  return httpServer;
-}
-
-startServer();
+server.on('error', (err) => {
+  console.error(err.code === 'EADDRINUSE'
+    ? `\nPort ${PANEL_PORT} is already in use (is DigiCN WACP already running?). Change "dashboard.port" in config.json or close the other program.`
+    : err.message);
+  process.exit(1);
+});
 
 let closing = false;
 async function bye() {
@@ -958,23 +696,12 @@ async function bye() {
   closing = true;
   console.log('\nShutting down...');
   for (const n of platform.all()) {
-    try {
-      await n.webhook.stop('dashboard');
-      await n.manager.shutdown();
-      n.chats.flush();
-      n.contacts.flush();
-    } catch (e) { console.error(`Shutdown of "${n.id}" failed: ${e.message}`); }
+    await n.webhook.stop('dashboard');
+    await n.manager.shutdown();
+    n.chats.flush();
+    n.contacts.flush();
   }
   process.exit(0);
 }
 process.on('SIGINT', bye);
 process.on('SIGTERM', bye);
-
-// A failed child process (spawn ENOENT etc.) surfaces as an error event; log it instead of crashing the Dashboard.
-process.on('uncaughtException', (err) => {
-  console.error('Uncaught error: ' + (err && err.stack || err));
-  try { syslog.add({ source: 'system', type: 'uncaught_exception', level: 'error', message: String(err && err.message || err) }); } catch { /* ignore */ }
-});
-process.on('unhandledRejection', (err) => {
-  console.error('Unhandled rejection: ' + (err && err.stack || err));
-});

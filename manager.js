@@ -54,43 +54,11 @@ module.exports = function create(ctx) {
     };
   }
 
-  /**
-   * Find the program to run. Hosting runners (Hostinger lsnode/Passenger) start this app with a minimal PATH
-   * that has no "npx", which is what caused "spawn npx ENOENT". The Node binary that is running this very
-   * app always lives next to its own npx, so look there first. An explicit OPENWA_CMD (full path) wins.
-   */
-  function resolveCmd(c) {
-    if (c.cmd !== 'npx') return c.cmd;
-    const nodeDir = path.dirname(process.execPath);
-    const candidates = process.platform === 'win32'
-      ? [path.join(nodeDir, 'npx.cmd')]
-      : [path.join(nodeDir, 'npx'), '/usr/bin/npx', '/usr/local/bin/npx'];
-    for (const p of candidates) { try { if (fs.existsSync(p)) return p; } catch { /* try next */ } }
-    return c.cmd;
-  }
-
   /** Environment for the Server process: .env values only, never the Dashboard login. */
   function childEnv(c) {
     const env = { ...process.env };
     delete env.PANEL_PASSWORD;
     delete env.PANEL_USER;
-    // npx is a script that starts with "#!/usr/bin/env node": node's folder must be on PATH too
-    if (process.platform !== 'win32') {
-      const nodeDir = path.dirname(process.execPath);
-      const parts = String(env.PATH || '').split(path.delimiter).filter(Boolean);
-      if (!parts.includes(nodeDir)) env.PATH = [nodeDir, ...parts, '/usr/local/bin', '/usr/bin', '/bin'].join(path.delimiter);
-    }
-    // Use a Chrome/Chromium that is already installed instead of letting Puppeteer download and unzip its own
-    // (the download/unzip step is what fails on limited hosts). Set CHROME_PATH in .env to choose one explicitly.
-    const chromePath = [process.env.CHROME_PATH, '/usr/bin/google-chrome-stable', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser']
-      .find((p) => p && fs.existsSync(p));
-    if (chromePath) {
-      env.PUPPETEER_EXECUTABLE_PATH = chromePath;
-      env.CHROME_PATH = chromePath;
-      env.PUPPETEER_SKIP_DOWNLOAD = 'true';
-    }
-    // keep the Server's Node heap small so it leaves room for Chrome (override with OPENWA_NODE_OPTIONS)
-    env.NODE_OPTIONS = process.env.OPENWA_NODE_OPTIONS || env.NODE_OPTIONS || '--max-old-space-size=384';
     Object.assign(env, {
       OPENWA_API_KEY: ctx.apiKey,
       OPENWA_SESSION_ID: c.sessionId,
@@ -280,19 +248,18 @@ module.exports = function create(ctx) {
     } catch { /* nothing listening - good */ }
 
     fs.mkdirSync(c.workdir, { recursive: true });
-    const cmd = resolveCmd(c);
-    const args = [...c.cmdArgs, '--config', CONFIG_FILE, '--use-chrome'];
+    const args = [...c.cmdArgs, '--config', CONFIG_FILE];
     const env = childEnv(c);
 
     stoppingByUser = false;
     try {
       if (process.platform === 'win32') {
-        const line = [cmd, ...args].map(winQuote).join(' ');
+        const line = [c.cmd, ...args].map(winQuote).join(' ');
         child = spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${line}"`], {
           cwd: c.workdir, env, windowsHide: true, windowsVerbatimArguments: true, stdio: ['ignore', 'pipe', 'pipe'],
         });
       } else {
-        child = spawn(cmd, args, { cwd: c.workdir, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+        child = spawn(c.cmd, args, { cwd: c.workdir, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
       }
     } catch (e) {
       child = null;
@@ -306,21 +273,9 @@ module.exports = function create(ctx) {
     child.stdout.on('data', makeLineReader('out'));
     child.stderr.on('data', makeLineReader('err'));
     activity.add('process_start', `Server started (session "${c.sessionId}", pid ${child.pid})`, { by });
-    pushLog('sys', `--- starting: ${cmd} ${args.join(' ')}   (work folder: ${c.workdir})`);
+    pushLog('sys', `--- starting: ${c.cmd} ${args.join(' ')}   (work folder: ${c.workdir})`);
 
-    child.on('error', (err) => {
-      pushLog('sys', 'spawn error: ' + err.message);
-      // "error" without a later "exit" means the program never started at all (e.g. ENOENT):
-      // clean up here, otherwise the Dashboard would stay on "starting" forever
-      if (child !== thisChild || thisChild.pid) { state.lastError = err.message; return; }
-      child = null;
-      Object.assign(state, { pid: null, managed: false, startedAt: null, reachable: false });
-      state.lastError = err.code === 'ENOENT'
-        ? `Could not find "${cmd}" on this machine (ENOENT). Install Node.js/npm there, or set OPENWA_CMD in .env to the full path of npx (run "which npx" over SSH).`
-        : err.message;
-      state.phase = 'stopped';
-      setPhase('crashed', 'The Server could not be started: ' + state.lastError);
-    });
+    child.on('error', (err) => { state.lastError = err.message; pushLog('sys', 'spawn error: ' + err.message); });
     child.on('exit', (code, signal) => {
       if (child !== thisChild) return;
       const expected = stoppingByUser;
@@ -345,7 +300,7 @@ module.exports = function create(ctx) {
     });
 
     bus.emit('state', snapshot());
-    return { ok: true, pid: child ? child.pid : null };
+    return { ok: true, pid: child.pid };
   }
 
   function maybeAutoRestart() {

@@ -5,21 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light">
 <title>DigiCN WACP</title>
+<dialog id="dlgPic"><h3>Send Picture</h3><p class="muted small" id="picInfo"></p><img id="picPrev" alt="Preview">
+  <input id="picCap" type="text" maxlength="1024" placeholder="Add a caption (optional)" autocomplete="off">
+  <div class="btns"><button class="btn" id="picCancel" type="button">Cancel</button><button class="btn primary" id="picSend" type="button">Send</button></div></dialog>
 <dialog id="dlgNums"><h3>WhatsApp Numbers</h3>
   <!-- <p class="muted small">Each number has its own WhatsApp login, chats, contacts and logs. Nothing is shared between numbers.</p> -->
   <div id="numList"></div>
   <h4 style="margin:14px 0 6px">Server Licence Key <span class="muted small">(optional, per number)</span></h4>
   <!-- <p class="muted small">open-wa (the Server) ties some features - and on some plans, sending itself - to a licence bought per WhatsApp number from <a href="https://openwa.page.link/key" target="_blank" rel="noopener">openwa.page.link/key</a>. If a number's Server reports a licence error, buy a key for that number and paste it here. Leave blank if you have not hit that error.</p> -->
-  <!-- <div class="row" style="gap:8px">
-    <input id="numLicense" type="text" placeholder="Paste the licence key for the selected number" autocomplete="off" style="flex:1"> -->
-  <div class="row" style="gap:8px" style="flex:1">
+  <div class="row" style="gap:10px;flex:1">
     <input id="numLicense" type="tel" placeholder="Licence key for the selected number" autocomplete="off">
     <button class="btn" id="numLicenseSave" type="button">Save</button>
   </div>
   <p class="muted small" id="numLicenseNote"></p>
   <h4 style="margin:14px 0 6px">Add a Number</h4>
-  <input id="numLabel" type="text" maxlength="60" placeholder="Name, e.g. Indian Shop 2" autocomplete="off">
-  <input id="numId" type="text" maxlength="24" placeholder="Short id, e.g. ishop2" autocomplete="off" style="margin-top:6px">
+  <input id="numLabel" type="text" maxlength="60" placeholder="Name, e.g. Big Shop 2" autocomplete="off">
+  <input id="numId" type="text" maxlength="24" placeholder="Short id, e.g. shop2" autocomplete="off" style="margin-top:6px">
   <div class="btns"><button class="btn" id="numClose" type="button">Close</button><button class="btn primary" id="numAdd" type="button">Add Number</button></div></dialog>
 <dialog id="dlgView"><button id="viewClose" type="button" aria-label="Close">&times;</button><img id="viewImg" alt=""></dialog>
 <dialog id="dlgApi">
@@ -40,7 +41,7 @@
   <div class="row small muted" style="gap:14px;margin:8px 0">
     <label><input type="checkbox" id="hookEvMsg" checked> message.received</label>
     <label><input type="checkbox" id="hookEvAck" checked> ack.changed</label>
-    <label><input type="checkbox" id="hookEvMedia" checked> media.ready</span></label>
+    <label><input type="checkbox" id="hookEvMedia" checked> media.ready</label>
     <!-- <label><input type="checkbox" id="hookEvMedia" checked> media.ready <span class="muted small">(a picture from message.received finished downloading - fetch it at GET /v1/media/&lt;id&gt;)</span></label> -->
   </div>
   <h4 style="margin:18px 0 6px">Client View</h4>
@@ -118,7 +119,8 @@
   #numSel { max-width: 200px; padding: 4px 8px; border-radius: 999px; font-weight: 600; }
   #numList .nrow { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
   /* #numList .nrow .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; } */
-  #numList .nrow .nm {flex: 0 0 100%; font-size: 12px; font-weight: 700; color: var(--blue);/*color: var(--muted);*/flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;}
+  #numList .nrow .nm {flex: 0 0 100%; font-size: 12px; font-weight: 700; color: var(--blue);/*color: var(--muted);*/
+    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;}
   #apiKeyList .krow, #apiHookList .hrow { display: flex; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
   #apiKeyList .krow .nm, #apiHookList .hrow .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .newkey { display: flex; align-items: center; gap: 8px; font-size: 12.5px; background: var(--chip, #f2f4f7); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin: 6px 0; }
@@ -232,7 +234,7 @@
   .wa-head { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--wa-head); height: 56px; border-bottom: 1px solid var(--line); }
   @media (max-width: 600px) { .wa-head { gap: 4px; padding: 8px 6px; } .wa-head .av { display: none; } .wa-head .iconbtn { width: 34px; height: 34px; font-size: 17px; } }
   .wa-head .who { flex: 1; min-width: 0; cursor: pointer; }
-  .wa-head .nm { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wa-head .nm { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--blue);}
   .wa-head .sub { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #backBtn { display: none; }
   .iconbtn.on { background: var(--sel); color: var(--accent); }
@@ -267,14 +269,14 @@
   .attach:disabled { opacity: .4; cursor: not-allowed; }
   .bubble img.pic { display: block; max-width: 100%; max-height: 320px; border-radius: 6px; cursor: zoom-in; margin-bottom: 4px; background: var(--line); }
   .bubble .prevnote, .bubble .ph { font-size: 11.5px; color: var(--muted); font-style: italic; }
-  #attachPreview { display: none; align-items: center; gap: 8px; padding: 8px 12px; background: var(--card); border-top: 1px solid var(--line); font-size: 13px; }
-  #attachPreview img { width: 36px; height: 36px; object-fit: cover; border-radius: 6px; }
-  #attachPreview span { flex: 1; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* #dlgView { max-width: 96vw; width: auto; background: #000; padding: 6px; position: relative; } */
+  #dlgPic img { display: block; max-width: 100%; max-height: 50vh; margin: 8px auto; border-radius: 6px; }
   #dlgView {padding: 0; background: #000; position: relative; }
+  /* #dlgView { padding: 6px; position: relative; } */
+  /* #dlgView { max-width: auto; width: auto; background: #fff; padding: 6px; position: relative; } */
   #viewClose { position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; border-radius: 50%; border: none; background: rgba(0,0,0,.55); color: #fff; font-size: 20px; line-height: 1; cursor: pointer; z-index: 1; }
   #viewClose:hover { background: rgba(0,0,0,.75); }
-  #dlgView img { display: block; max-width: 92vw; max-height: 86vh; }
+  #dlgView img { display: block; max-width: 90vw; max-height: 90vh; }
+  /* #dlgView img { display: block; max-width: 92vw; max-height: 86vh; } */
   .sendbtn {  width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; cursor: pointer; flex: none; }
   .sendbtn:disabled { opacity: .4; cursor: not-allowed; }
   .cant { padding: 12px 16px; background: var(--wa-head); color: var(--muted); font-size: 13px; text-align: center; }
@@ -315,13 +317,14 @@
 
   #toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(24px + env(safe-area-inset-bottom)); background: #1f2a33; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 60; max-width: 90vw; }
   #toast.show { opacity: 1; }
+
   /* dialog { border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: var(--text); max-width: 440px; width: calc(100% - 32px); padding: 18px; } */
   dialog { border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: var(--text); max-width: min(92vw, 900px); padding: 18px; }
+  dialog#dlgView { border: none; border-radius: var(--radius); padding: 0px; box-shadow: 0 10px 40px rgba(0,0,0,.25); max-width: 92vw;}
   dialog::backdrop { background: rgba(0,0,0,.45); }
   dialog h3 { margin: 0 0 6px; }
   dialog .btns { justify-content: flex-end; }
   dialog input[type=text] { width: 100%; }
-  dialog#dlgView { border: none; border-radius: var(--radius); padding: 0px; box-shadow: 0 10px 40px rgba(0,0,0,.25); max-width: 92vw;}
 </style>
 </head>
 <body>
@@ -333,17 +336,16 @@
     <li><button data-tab="chat"><span class="ico">&#128172;</span><span class="lbl">Chat</span><span class="dot" id="dotChat"></span></button></li>
     <li><button data-tab="webhook"><span class="ico">&#8645;</span><span class="lbl">Webhook</span></button></li>
     <li class="sep" aria-hidden="true"></li>
-    <li><button data-tab="activity"><span class="ico">&#9776;</span><span class="lbl">App Log</span></button></li>
-    <li><button data-tab="syslog"><span class="ico">&#128220;</span><span class="lbl">System Log</span></button></li>
+    <li><button data-tab="activity"><span class="ico">&#9776;</span><span class="lbl">App log</span></button></li>
+    <li><button data-tab="syslog"><span class="ico">&#128220;</span><span class="lbl">System log</span></button></li>
     <li><button data-tab="console"><span class="ico">&gt;_</span><span class="lbl">Terminal</span></button></li>
     <li class="sep" aria-hidden="true"></li>
     <li><button data-tab="settings"><span class="ico">&#9881;</span><span class="lbl">Settings</span><span class="dot" id="dotSet"></span></button></li>
   </ul>
   <div class="side-foot">
     <div class="row"><span class="muted">Server</span><span id="sfServer" class="pill tone-gray">…</span></div>
+    <div class="row"><span class="muted">Send queue</span><span id="sfQueue" class="pill tone-gray">Idle</span></div>
     <div class="row"><span class="muted">Webhook</span><span id="sfWebhook" class="pill tone-gray">…</span></div>
-    <div class="row"><span class="muted">Queue</span><span id="sfQueue" class="pill tone-gray">Idle</span></div>
-    <!-- <div class="row"><span class="muted">Send Queue</span><span id="sfQueue" class="pill tone-gray">Idle</span></div> -->
     <div class="row"><span class="muted">Theme</span><button class="btn small" id="btnTheme" type="button">Light</button></div>
   </div>
 </aside>
@@ -365,7 +367,7 @@
       <div id="banners" class="banners"></div>
       <div class="grid two">
         <div class="card">
-          <h2>DigiCN WACP Status</h2>
+          <h2>DigiCN WACP status</h2>
           <div class="comps">
             <div class="comp"><div><div class="nm">Server</div><div class="dt" id="c-server-dt">—</div></div><span class="pill tone-gray" id="c-server-pill">…</span></div>
             <div class="comp"><div><div class="nm">Webhook</div><div class="dt" id="c-webhook-dt">—</div></div><span class="pill tone-gray" id="c-webhook-pill">…</span></div>
@@ -376,7 +378,7 @@
             <dt>Server API</dt><dd id="d-url" class="mono">—</dd>
             <dt>Process</dt><dd id="d-proc">—</dd>
             <dt>Uptime</dt><dd id="d-uptime">—</dd>
-            <dt>QR Codes Shown</dt><dd id="d-qrcount">0</dd>
+            <dt>QR codes shown</dt><dd id="d-qrcount">0</dd>
           </dl>
           <div id="d-error" class="err hide"></div>
           <div id="d-external" class="note hide" style="margin-top:12px">The Server is running outside this Dashboard, so Start/Stop are disabled. Stop it in its own window to manage it here.</div>
@@ -384,11 +386,11 @@
             <button class="btn primary" id="btnStart">Start Server</button>
             <button class="btn" id="btnStop">Stop</button>
             <button class="btn" id="btnRestart">Restart</button>
-            <button class="btn danger" id="btnReset">Reset Login</button>
+            <button class="btn danger" id="btnReset">Reset login</button>
           </div>
-          <details style="margin-top:14px"><summary>Server Health Details</summary><pre id="d-health" class="mono">—</pre></details>
+          <details style="margin-top:14px"><summary>Server health details</summary><pre id="d-health" class="mono">—</pre></details>
         </div>
-        <div class="card"><h2>WhatsApp Login</h2><div id="qrbox" class="qrbox"></div></div>
+        <div class="card"><h2>WhatsApp login</h2><div id="qrbox" class="qrbox"></div></div>
       </div>
     </section>
 
@@ -422,7 +424,6 @@
             </div>
             <div class="thread" id="thread" aria-live="polite"></div>
             <div class="cant hide" id="cantSend"></div>
-            <div id="attachPreview"><img id="attachThumb" alt=""><span id="attachName"></span><button class="btn" id="attachRemove" type="button">Remove</button></div>
             <form class="wa-composer" id="composer">
               <!-- <button class="attach" id="btnAttach" type="button" title="Send a picture" aria-label="Attach picture">&#128206;</button> -->
               <button class="attach" id="btnAttach" type="button" title="Send a picture" aria-label="Attach picture" style="border:1px solid;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -475,7 +476,7 @@
     <!-- ============ APP LOG ============ -->
     <section id="view-activity" class="view">
       <div class="card">
-        <h2>App log <span class="muted small">login, session, server and settings events</span></h2>
+        <h2>App Log <span class="muted small">login, session, server and settings events</span></h2>
         <div class="toolbar">
           <select id="actFilter" aria-label="Filter">
             <option value="all">All events</option>
@@ -495,10 +496,10 @@
     <!-- ============ SYSTEM LOG ============ -->
     <section id="view-syslog" class="view">
       <div class="card">
-        <h2>System log <span class="muted small" id="sysKeep"></span></h2>
+        <h2>System Log <span class="muted small" id="sysKeep"></span></h2>
         <div class="toolbar">
           <select id="sysSource" aria-label="Source">
-            <option value="">All sources</option><option value="api">API calls</option><option value="webhook">Webhook</option>
+            <option value="">All Sources</option><option value="api">API calls</option><option value="webhook">Webhook</option>
             <option value="session">Login &amp; session</option><option value="server">Server</option><option value="settings">Settings</option><option value="system">System</option>
           </select>
           <select id="sysLevel" aria-label="Level"><option value="">All levels</option><option value="error">Errors</option><option value="warn">Warnings</option><option value="info">Info</option></select>
@@ -808,14 +809,8 @@
       lab.append(cb, ' ' + label);
       return lab;
     };
-    flags.append(mkFlag('appLog', 'Show App Log'), mkFlag('systemLog', 'Show System Log'));
-    // flags.append(mkFlag('appLog', 'Show App Log to client'), mkFlag('systemLog', 'Show System Log to client'));
+    flags.append(mkFlag('appLog', 'Show App log to client'), mkFlag('systemLog', 'Show System log to client'));
     box.append(flags);
-    const flags2 = el('div', 'row small muted'); flags2.style.cssText = 'gap:14px;margin:0 0 8px';
-    flags2.append(mkFlag('allowServerControl', 'WhatsApp Start/Stop'));
-    // flags2.append(mkFlag('allowServerControl', 'Let client start/stop/restart this number’s WhatsApp session'));
-    box.append(flags2);
-    // box.append(el('p', 'muted small', 'Off by default - turning it on lets the client themselves bring the session back up (and see the QR code) if it ever disconnects, without needing you.'));
     box.append(el('p', 'muted small', 'Created ' + new Date(a.createdAt).toLocaleString() + '. Generating a new link replaces this one immediately.'));
   }
   $('#clientGenerate').onclick = async () => {
@@ -1123,7 +1118,6 @@
   // ----- open a chat
   async function openChat(chatId) {
     curId = chatId; $('#wa').classList.add('open');
-    if (typeof clearAttach === 'function') clearAttach(); // don't carry a staged picture into a different chat
     cur = await api('/api/chat?chatId=' + encodeURIComponent(chatId));
     renderHead(); renderThread(true); renderList(); markRead();
     if (!matchMedia('(pointer: coarse)').matches) $('#msg').focus();
@@ -1231,35 +1225,33 @@
   $('#composer').addEventListener('submit', (e) => { e.preventDefault(); sendNow(); });
 
   async function sendNow() {
-    const text = msg.value;
-    if (!curId || (!text.trim() && !pic) || $('#btnSend').disabled) return;
+    const text = msg.value; if (!curId || !text.trim() || $('#btnSend').disabled) return;
     const btn = $('#btnSend'); btn.disabled = true;
-    const body = { to: curId.split('@')[0], message: text };
-    if (pic) body.image = pic;
-    const r = await api('/api/send', 'POST', body);
-    if (r.ok) { msg.value = ''; grow(); clearAttach(); } else toast(r.error || 'Send failed');
+    const r = await api('/api/send', 'POST', { to: curId.split('@')[0], message: text });
+    if (r.ok) { msg.value = ''; grow(); } else toast(r.error || 'Send failed');
     await reloadCur(); await loadList(); updateChatGate(); renderThreadStick();
   }
-  // ----- pictures: pick -> inline preview above the composer (same pattern as the client view) -> send
+  // ----- pictures: pick -> preview with caption -> send
   let pic = null;
   const MAXPIC = 8 * 1024 * 1024;
-  const clearAttach = () => { pic = null; $('#filePic').value = ''; $('#attachPreview').style.display = 'none'; };
   $('#btnAttach').onclick = () => { if (!$('#btnSend').disabled) $('#filePic').click(); else toast('Connect WhatsApp and open a chat first'); };
   $('#filePic').onchange = (e) => {
-    const f = e.target.files[0]; if (!f) return;
-    if (!/^image\/(jpeg|png|webp|gif)$/.test(f.type)) { clearAttach(); return toast('Only JPEG, PNG, WebP or GIF pictures'); }
-    if (f.size > MAXPIC) { clearAttach(); return toast('Picture is over 8 MB'); }
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    if (!/^image\/(jpeg|png|webp|gif)$/.test(f.type)) return toast('Only JPEG, PNG, WebP or GIF pictures');
+    if (f.size > MAXPIC) return toast('Picture is over 8 MB');
     const rd = new FileReader();
-    rd.onload = () => {
-      pic = { dataUrl: rd.result, filename: f.name };
-      $('#attachThumb').src = rd.result;
-      $('#attachName').textContent = f.name + ' - ' + Math.round(f.size / 1024) + ' KB';
-      $('#attachPreview').style.display = 'flex';
-      msg.focus();
-    };
+    rd.onload = () => { pic = { dataUrl: rd.result, filename: f.name }; $('#picPrev').src = rd.result; $('#picInfo').textContent = f.name + ' - ' + Math.round(f.size / 1024) + ' KB'; $('#picCap').value = msg.value; $('#picSend').disabled = false; $('#dlgPic').showModal(); $('#picCap').focus(); };
     rd.readAsDataURL(f);
   };
-  $('#attachRemove').onclick = clearAttach;
+  $('#picCancel').onclick = () => { pic = null; $('#dlgPic').close(); };
+  $('#picCap').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#picSend').click(); } });
+  $('#picSend').onclick = async () => {
+    if (!pic || !curId) return; const b = $('#picSend'); b.disabled = true;
+    const r = await api('/api/send', 'POST', { to: curId.split('@')[0], message: $('#picCap').value, image: pic });
+    $('#dlgPic').close(); pic = null;
+    if (r.ok) { msg.value = ''; grow(); } else toast(r.error || 'Send failed');
+    await reloadCur(); await loadList(); updateChatGate(); renderThreadStick();
+  };
   const renderThreadStick = () => { const t = $('#thread'); t.scrollTop = t.scrollHeight; };
 
   // ----- new chat dialog

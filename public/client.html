@@ -6,12 +6,9 @@
 <meta name="color-scheme" content="light">
 <title>DigiCN WACP</title>
 <dialog id="dlgView"><button id="viewClose" type="button" aria-label="Close">&times;</button><img id="viewImg" alt=""></dialog>
-<dialog id="dlgNew"><h3>Add Number</h3>
-  <div class="row" style="display:flex;gap:8px">
-    <div class="phone-input"><span class="cc" id="ccNew">+91</span><input id="newTo" type="tel" inputmode="tel" autocomplete="off" maxlength="20" aria-label="Mobile number"></div>
-  </div>
-  <div class="hint" id="newHint"></div>
-  <div class="btns"><button class="btn" id="newCancel" type="button">Cancel</button><button class="btn primary" id="newGo" type="button" disabled>Start chat</button></div></dialog>
+<dialog id="dlgPic"><h3>Send picture</h3><img id="picPrev" alt="Preview">
+  <input id="picCap" type="text" maxlength="1024" placeholder="Add a caption (optional)" autocomplete="off">
+  <div class="btns"><button class="btn" id="picCancel" type="button">Cancel</button><button class="btn primary" id="picSend" type="button">Send</button></div></dialog>
 <style>
   :root {
     --bg: #f3f5f8; --card: #ffffff; --text: #1b2430; --muted: #66727f; --line: #e3e8ee;
@@ -74,8 +71,7 @@
 
   /* ---------- chat ---------- */
   #chatWrap { display: flex; height: calc(100vh - var(--hh)); margin: -18px; }
-  #chatListWrap { width: 300px; flex: none; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--card); }
-  #chatList { flex: 1; min-height: 0; overflow-y: auto; }
+  #chatList { width: 300px; flex: none; border-right: 1px solid var(--line); overflow-y: auto; background: var(--card); }
   .chatitem { display: flex; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
   .chatitem:hover, .chatitem.sel { background: var(--hover); }
   .chatitem .av { width: 38px; height: 38px; border-radius: 50%; background: var(--sel); color: var(--accent); display: grid; place-items: center; font-weight: 700; flex: none; }
@@ -84,8 +80,7 @@
   .chatitem .last { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chatitem .unread { background: var(--accent); color: var(--accent-ink); border-radius: 999px; font-size: 11px; padding: 1px 6px; flex: none; }
   #chatPane { flex: 1; display: flex; flex-direction: column; background: var(--wa-bg); min-width: 0; }
-  #chatHead { min-height: var(--hh); display: flex; align-items: center; padding: 8px 14px; background: var(--card); border-bottom: 1px solid var(--line); font-weight: 700; color: var(--blue)}
-  #chatHead .nm-block { display: flex; flex-direction: column; line-height: 1.3; }
+  #chatHead { height: var(--hh); display: flex; align-items: center; padding: 0 14px; background: var(--card); border-bottom: 1px solid var(--line); font-weight: 700; color: var(--blue)}
   #msgs { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
   .msgrow { display: flex; } .msgrow.out { justify-content: flex-end; }
   .bubble { max-width: min(78%, 560px); padding: 6px 9px 4px; border-radius: 9px; background: var(--wa-in); box-shadow: 0 1px 0.5px rgba(11,20,26,.13); word-break: break-word; }
@@ -113,36 +108,17 @@
   #dlgView { padding: 0; background: #000; position: relative; }
   #dlgView img { display: block; max-width: 90vw; max-height: 90vh; }
   #viewClose { position: absolute; top: 8px; right: 8px; width: 34px; height: 34px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; font-size: 20px; line-height: 1; z-index: 2; }
+  #picPrev { max-width: 100%; max-height: 50vh; border-radius: 8px; margin: 10px 0; }
+  #dlgPic input, #dlgPic textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; margin-top: 8px; }
   .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-  .phone-input { display: flex; align-items: center; flex: 1; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-  .phone-input .cc { padding: 8px 10px; background: var(--gray-bg); color: var(--muted); font-size: 13.5px; flex: none; }
-  .phone-input input { flex: 1; border: 0; padding: 8px 10px; font: inherit; min-width: 0; }
-  .phone-input input:focus { outline: none; }
-  .hint { font-size: 12.5px; margin-top: 8px; min-height: 16px; color: var(--muted); }
-  .hint.ok { color: var(--green); } .hint.bad { color: var(--red); }
-  #newChatBtn, #clearAllBtn { border: 0; background: none; font-size: 17px; padding: 6px 10px; border-radius: 8px; color: var(--accent); flex: none; }
-  #newChatBtn { font-size: 20px; }
-  #newChatBtn:hover, #clearAllBtn:hover { background: var(--hover); }
-  #chatSub { font-size: 12px; font-weight: 400; color: var(--muted); }
-  #clearChatBtn { border: 0; background: none; font-size: 15px; padding: 6px 8px; border-radius: 8px; color: var(--muted); margin-left: auto; flex: none; }
-  #clearChatBtn:hover { background: rgba(0,0,0,.06); }
-  #chatListHead { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--card); }
-  #chatListHead h3 { margin: 0; font-size: 15px; }
-  #backBtn { display: none; align-items: center; justify-content: center; width: 34px; height: 34px; border: 0; background: none; border-radius: 50%; font-size: 18px; color: inherit; flex: none; margin-right: 2px; }
-  #backBtn:hover { background: rgba(0,0,0,.06); }
-
-  /* ---------- small screens: chat list and chat pane take turns, like WhatsApp Web's mobile layout -----------
-     kept as plain flex show/hide (no position:absolute/inset) so nothing can ever overlap the fixed topbar */
   @media (max-width: 760px) {
-    #chatListWrap { width: 100%; }
-    #chatPane { display: none; }
-    #chatWrap.chat-open #chatListWrap { display: none; }
-    #chatWrap.chat-open #chatPane { display: flex; }
-    #backBtn { display: inline-flex; }
-    .bubble { max-width: 88%; }
-    #main { padding-left: 12px; padding-right: 12px; padding-bottom: 12px; } /* keep padding-top: var(--hh) from the base rule - it clears the fixed topbar */
-    .sect { padding: 13px; }
-    table.info td:first-child { width: 42%; }
+    #chatWrap { position: relative; }
+    #chatList, #chatPane { position: relative; inset: 0; }
+    #chatList {width: 120px !important;}
+    .chatitem .av{display: none !important;}
+    /* #chatList, #chatPane { position: absolute; inset: 0; } */
+    #chatList.hide-mobile, #chatPane.hide-mobile { display: none; }
+    #backBtn { display: inline-block !important; }
   }
 </style>
 </head>
@@ -169,37 +145,23 @@
       <div class="card sect">
         <h3>Status</h3>
         <p><span class="badge gray" id="phaseBadge">&hellip;</span></p>
-        <div id="serverCtl" class="hide" style="display:flex;gap:8px;margin:10px 0">
-          <button class="btn" id="btnServerStart" type="button">Start</button>
-          <button class="btn" id="btnServerRestart" type="button">Restart</button>
-          <button class="btn" id="btnServerStop" type="button">Stop</button>
-        </div>
         <div id="qrBox"></div>
       </div>
       <div class="card sect">
-        <h3>API Access</h3>
-        <!-- <p class="muted small">Keys issued for sending through this number from your own systems. A key's full value is only ever shown once, when it was created.</p> -->
+        <h3>Your API access</h3>
+        <p class="muted small">Keys issued for sending through this number from your own systems. A key's full value is only ever shown once, when it was created.</p>
         <table class="info" id="apiKeyTable"><tbody></tbody></table>
       </div>
       <div class="card sect">
-        <h3>Webhooks</h3>
-        <!-- <p class="muted small">Where DigiCN sends live events for this number.</p> -->
+        <h3>Your webhooks</h3>
+        <p class="muted small">Where DigiCN sends live events for this number.</p>
         <div id="webhookList"></div>
       </div>
     </section>
 
     <section class="view" id="view-chat">
       <div id="chatWrap">
-        <div id="chatListWrap">
-          <div id="chatListHead">
-            <h3>New Chat</h3>
-            <div style="display:flex;gap:4px">
-              <button id="newChatBtn" type="button" title="New chat" aria-label="New chat">&#65291;</button>
-              <button id="clearAllBtn" type="button" title="Clear all chats" aria-label="Clear all chats">&#128465;</button>
-            </div>
-          </div>
-          <div id="chatList"></div>
-        </div>
+        <div id="chatList"></div>
         <div id="chatPane">
           <div id="noChat">Select a chat to view messages</div>
         </div>
@@ -208,14 +170,14 @@
 
     <section class="view" id="view-applog">
       <div class="card sect">
-        <h3>App Log</h3>
+        <h3>App log</h3>
         <table class="loglist"><thead><tr><th>Time</th><th>Type</th><th>Message</th></tr></thead><tbody id="appLogBody"></tbody></table>
       </div>
     </section>
 
     <section class="view" id="view-syslog">
       <div class="card sect">
-        <h3>System Log</h3>
+        <h3>System log</h3>
         <table class="loglist"><thead><tr><th>Time</th><th>Level</th><th>Type</th><th>Message</th></tr></thead><tbody id="sysLogBody"></tbody></table>
       </div>
     </section>
@@ -227,7 +189,6 @@
   'use strict';
   const $ = (s) => document.querySelector(s);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-  const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
   const params = new URLSearchParams(location.search);
   const NUMBER = params.get('number') || '';
   const KEY = params.get('key') || '';
@@ -254,7 +215,6 @@
   const MENU_BASE = [['dash', '\u{1F3E0}', 'Dashboard'], ['chat', '\u{1F4AC}', 'Chat']];
   let access = { appLog: false, systemLog: false };
   let currentTab = 'dash', selectedChat = null, lastQrVersion = -1;
-  let numberOpts = { international: false, countryCode: '91' }; // kept in sync from /clientapi/chats; drives the New chat dialog below
 
   function buildMenu() {
     const items = MENU_BASE.slice();
@@ -288,11 +248,11 @@
   // ---------- Dashboard ----------
   function renderQr(qr) {
     const box = $('#qrBox');
-    if (!qr || !qr.qr) { box.innerHTML = ''; return; }
+    if (!qr || !qr.dataUrl) { box.innerHTML = ''; return; }
     if (qr.version === lastQrVersion) return;
     lastQrVersion = qr.version;
     box.innerHTML = '';
-    const img = el('img'); img.src = qr.qr; img.alt = 'Scan with WhatsApp'; img.style.width = '220px'; img.style.borderRadius = '10px'; img.style.marginTop = '10px';
+    const img = el('img'); img.src = qr.dataUrl; img.alt = 'Scan with WhatsApp'; img.style.width = '220px'; img.style.borderRadius = '10px'; img.style.marginTop = '10px';
     box.appendChild(img);
     box.appendChild(el('p', 'muted small', 'Open WhatsApp on your phone → Linked devices → Link a device, then scan this code.'));
   }
@@ -331,25 +291,8 @@
       const p = PHASES[s.phase] || { label: s.phase, tone: 'gray' };
       $('#phaseBadge').className = 'badge ' + p.tone; $('#phaseBadge').textContent = p.label;
       renderQr(s.qr);
-      $('#serverCtl').classList.toggle('hide', !s.access.allowServerControl);
-      if (s.access.allowServerControl) {
-        const busy = ['starting', 'connecting', 'stopping'].includes(s.phase);
-        $('#btnServerStart').disabled = busy || s.phase === 'ready' || s.phase === 'waiting_qr';
-        $('#btnServerStop').disabled = busy || s.phase === 'stopped';
-        $('#btnServerRestart').disabled = busy;
-      }
       if (s.access.appLog !== access.appLog || s.access.systemLog !== access.systemLog) { access = s.access; buildMenu(); } else { access = s.access; }
     } catch (e) { $('#phaseBadge').className = 'badge red'; $('#phaseBadge').textContent = 'Could not reach the server'; }
-  }
-
-  $('#btnServerStart').onclick = () => serverCtl('start');
-  $('#btnServerStop').onclick = () => { if (confirm('Stop the WhatsApp session for this number?')) serverCtl('stop'); };
-  $('#btnServerRestart').onclick = () => serverCtl('restart');
-  async function serverCtl(action) {
-    document.querySelectorAll('#serverCtl button').forEach((b) => b.disabled = true);
-    try { const r = await call('/clientapi/server/' + action, { method: 'POST' }); if (r.error) alert(r.error); }
-    catch (e) { alert('Could not ' + action + ' the server: ' + e.message); }
-    await pollState();
   }
 
   async function loadApiAndHooks() {
@@ -370,7 +313,6 @@
 
   async function loadChatList() {
     const r = await call('/clientapi/chats');
-    if (r.number) { numberOpts = r.number; updatePhoneUI(); }
     const box = $('#chatList'); box.innerHTML = '';
     if (!r.chats.length) { box.innerHTML = '<p class="muted small" style="padding:12px">No chats yet.</p>'; return; }
     for (const c of r.chats) {
@@ -385,43 +327,11 @@
 
   async function openChat(chatId) {
     selectedChat = chatId;
-    $('#chatWrap').classList.add('chat-open'); // small screens: slide from the chat list to this chat
     const d = await call('/clientapi/chat?chatId=' + encodeURIComponent(chatId));
     call('/clientapi/chat/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chatId }) }).catch(() => {});
     renderChatPane(d, true);
     await loadChatList();
   }
-
-  // ---------- new chat (by mobile number, respecting the India-only/International-mode rule Settings has set) ----------
-  function updatePhoneUI() {
-    $('#ccNew').textContent = numberOpts.international ? '+' : '+' + numberOpts.countryCode;
-    $('#newTo').placeholder = numberOpts.international
-      ? 'Number with country code, e.g. 919876543210'
-      : (numberOpts.countryCode === '91' ? '10-digit mobile number' : 'Mobile number');
-  }
-  const newTo = $('#newTo');
-  const checkNew = debounce(async () => {
-    const v = newTo.value.trim(); const hint = $('#newHint'); const go = $('#newGo');
-    if (!v) { hint.textContent = ''; hint.className = 'hint'; go.disabled = true; return; }
-    const r = await call('/clientapi/number?to=' + encodeURIComponent(v));
-    if (newTo.value.trim() !== v) return; // input changed while we were waiting
-    if (r.ok) { hint.textContent = 'Will send to ' + r.label; hint.className = 'hint ok'; go.disabled = false; go.dataset.chat = r.chatId; }
-    else { hint.textContent = r.error || 'Invalid number'; hint.className = 'hint bad'; go.disabled = true; }
-  }, 180);
-  newTo.addEventListener('input', () => { $('#newGo').disabled = true; checkNew(); });
-  newTo.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !$('#newGo').disabled) { e.preventDefault(); $('#newGo').click(); } });
-  $('#newChatBtn').onclick = () => { newTo.value = ''; $('#newHint').textContent = ''; $('#newGo').disabled = true; updatePhoneUI(); $('#dlgNew').showModal(); newTo.focus(); };
-  $('#clearAllBtn').onclick = async () => {
-    if (!confirm('Clear ALL chat history for this number? Every conversation will be wiped. This cannot be undone.')) return;
-    try {
-      await call('/clientapi/chats', { method: 'DELETE' });
-      selectedChat = null; $('#chatWrap').classList.remove('chat-open');
-      $('#chatPane').innerHTML = '<div id="noChat">Select a chat to view messages</div>';
-      await loadChatList();
-    } catch (e) { alert('Could not clear chats: ' + e.message); }
-  };
-  $('#newCancel').onclick = () => $('#dlgNew').close();
-  $('#newGo').onclick = () => { const id = $('#newGo').dataset.chat; $('#dlgNew').close(); if (id) openChat(id); };
 
   // freshFrame=true rebuilds the composer too (new chat opened); a poll refresh (false) only
   // updates the message list, so it never wipes out text the client is still typing
@@ -429,10 +339,7 @@
     if (freshFrame) {
       const pane = $('#chatPane');
       pane.innerHTML = `
-        <div id="chatHead"><button id="backBtn" type="button" aria-label="Back to chats">&#8592;</button>
-          <div class="nm-block"><span>${escapeHtml(d.name)}</span>${d.label && d.label !== d.name ? `<span id="chatSub">${escapeHtml(d.label)}</span>` : ''}</div>
-          <button id="clearChatBtn" type="button" title="Clear this chat">&#128465;</button>
-        </div>
+        <div id="chatHead">${escapeHtml(d.name)}</div>
         <div id="msgs"></div>
         <div id="attachPreview"><img id="attachThumb" alt=""><span id="attachName"></span><button class="btn" id="attachRemove" type="button">Remove</button></div>
         <div id="composer">
@@ -470,13 +377,6 @@
 
   let attachFile = null;
   function wireComposer() {
-    $('#backBtn').onclick = () => $('#chatWrap').classList.remove('chat-open'); // small screens only; harmless no-op on desktop
-    $('#clearChatBtn').onclick = async () => {
-      if (!selectedChat || !confirm('Clear all messages in this chat? This cannot be undone.')) return;
-      try { await call('/clientapi/chat/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chatId: selectedChat }) });
-        const d = await call('/clientapi/chat?chatId=' + encodeURIComponent(selectedChat)); renderChatPane(d, true); await loadChatList();
-      } catch (e) { alert('Could not clear chat: ' + e.message); }
-    };
     $('#attachBtn').onclick = () => $('#fileInput').click();
     $('#fileInput').onchange = (e) => {
       attachFile = e.target.files[0] || null;
@@ -540,12 +440,11 @@
       $('#gate').classList.add('hide');
       buildMenu();
       showTab('dash');
+      renderQr(s.qr);
       $('#brandLabel').textContent = s.number.label || 'DigiCN WACP';
-      await pollState(); // sets the status badge, QR and server-control buttons right away
       loadApiAndHooks();
       loadChatList();
       setInterval(pollState, 4000);
-      setInterval(loadApiAndHooks, 6000); // picks up a revoked API key / removed webhook without needing a page reload
       setInterval(loadChatList, 4000);
       setInterval(() => { if (selectedChat && currentTab === 'chat') openChatQuiet(); }, 3500);
     } catch (e) {
